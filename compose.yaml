@@ -1,0 +1,26 @@
+services:
+  boutique:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    volumes:
+      - atelier:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/me').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  atelier:

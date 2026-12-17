@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Atelier Polvé — La Polaire</title
+  ><link rel="stylesheet" href="/style.css" />
+  <header>
+    <button data-do="menu"><i data-icon="menu"></i>Menu</button
+    ><a href="/" class="logo">Atelier Polvé</a>
+    <nav>
+      <button data-do="account" aria-label="Mon compte">
+        <i data-icon="user"></i></button
+      ><button data-do="cart">
+        <i data-icon="bag"></i><span>Panier</span> (<b id="count">0</b>)
+      </button>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <div class="tools">
+        <button data-do="reset" title="Réinitialiser les couleurs">
+          <i data-icon="reset"></i></button
+        ><button data-do="zoom" title="Agrandir">
+          <i data-icon="zoom"></i>
+        </button>
+      </div>
+      <div id="model">
+        <canvas
+          width="1254"
+          height="1254"
+          aria-label="Polaire personnalisable"
+        ></canvas>
+        <div id="pins"></div>
+      </div>
+      <aside>
+        <i data-icon="hand"></i>Cliquez sur une zone pour changer sa couleur
+      </aside>
+    </section>
+    <article>
+      <small>Modèle N° 01</small>
+      <div class="row">
+        <h1>La Polaire</h1>
+        <strong>149 €</strong>
+      </div>
+      <p>
+        Une polaire à composer selon vos envies, confectionnée à la demande.
+      </p>
+      <div class="line">
+        <h3>Zone à personnaliser</h3>
+        <div id="parts"></div>
+        <h3>Couleur <span id="shade"></span></h3>
+        <div id="colors"></div>
+      </div>
+      <div class="line">
+        <div class="row">
+          <h3>Taille</h3>
+          <button class="link" data-do="guide">Guide des tailles</button>
+        </div>
+        <div id="sizes"></div>
+        <div id="warn" role="alert"></div>
+        <button class="cta" data-do="add">
+          <i data-icon="bag"></i>Ajouter au panier
+        </button>
+      </div>
+      <div id="consent" hidden>
+        Acceptez-vous la mesure d’audience (clics et durée des visites) ?
+        <button data-do="privacy">Détails</button>
+        <div>
+          <button data-do="yes">Accepter</button
+          ><button data-do="no">Refuser</button>
+        </div>
+      </div>
+      <details>
+        <summary>Détails de la pièce</summary>
+        <p>
+          Maille bouclée, col montant à demi-zip et poche poitrine zippée. Les
+          couleurs affichées sont indicatives.
+        </p>
+      </details>
+      <details>
+        <summary>Confection et livraison</summary>
+        <p>
+          Chaque pièce reprend votre composition. Livraison en France incluse.
+          Modèle de démonstration, délais à confirmer avant commercialisation.
+        </p>
+      </details>
+    </article>
+  </main>
+  <footer>
+    © Atelier Polvé <button data-do="privacy">Confidentialité et cookies</button
+    ><a href="/admin">Administration</a>
+  </footer>
+  <dialog>
+    <button data-do="close" aria-label="Fermer">×</button>
+    <div id="body"></div>
+    <p role="alert" id="error"></p>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</html>

@@ -1,0 +1,372 @@
+import {
+  sizes,
+  parts,
+  shades,
+  palette,
+  price,
+  description,
+  valid,
+} from "./product.mjs";
+import { ready, zoneAt, paint } from "./render.js";
+const $ = (s) => document.querySelector(s),
+  dialog = $("dialog"),
+  canvas = $("canvas");
+const icons = {
+  menu: "M2 8H22M2 16H22",
+  bag: "M4 7H20L21 22H3ZM8 9V6A4 4 0 0 1 16 6V9",
+  user: "M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21A8 7 0 0 1 20 21",
+  reset: "M4 5V11H10M4 11A8 8 0 1 1 6 18",
+  zoom: "M17 17L22 22M19 11A8 8 0 1 1 3 11A8 8 0 1 1 19 11M7 11H15M11 7V15",
+  hand: "M9 13V4A1.5 1.5 0 0 1 12 4V11V9A1.5 1.5 0 0 1 15 9V12V10A1.5 1.5 0 0 1 18 10V13V12A1.5 1.5 0 0 1 21 12V17Q21 23 14 22Q10 22 8 19L4 14Q3 10 6 12L9 15",
+};
+document
+  .querySelectorAll("i")
+  .forEach(
+    (el) =>
+      (el.innerHTML = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[el.dataset.icon]}"/></svg>`),
+  );
+const paths = [
+  "M10 8L17 5H23L30 8V22H10Z",
+  "M10 22H30V36H10Z",
+  "M10 8L5 12L1 34L7 35L10 19ZM30 8L35 12L39 34L33 35L30 19Z",
+  "M15 6V2H25V6L20 8Z",
+  "M22 13H29V20H22Z",
+];
+const pos = [
+  [36, 36],
+  [50, 77],
+  [14, 58],
+  [56, 12],
+  [65, 42],
+];
+const initial = [0, 2, 2, 2, 2];
+let colors = [...initial],
+  zone = 0,
+  size = "",
+  cart = JSON.parse(localStorage.cart || "[]").filter(valid),
+  page = "La Polaire",
+  start = performance.now(),
+  me = {};
+function track(action = "", seconds = 0) {
+  if (localStorage.measure !== "yes") return;
+  const visitor =
+    localStorage.visitor || (localStorage.visitor = crypto.randomUUID());
+  fetch("/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ visitor, page, action, seconds }),
+    keepalive: true,
+  }).catch(() => {});
+}
+function tick() {
+  const now = performance.now();
+  if (start != null) track("", Math.min(60, (now - start) / 1000));
+  start = document.hidden ? null : now;
+}
+function view(p) {
+  tick();
+  page = p;
+  track("Vue");
+}
+setInterval(tick, 15000);
+document.addEventListener("visibilitychange", tick);
+window.addEventListener("pagehide", tick);
+track("Vue");
+function render() {
+  $("#consent").hidden = !!localStorage.measure;
+  $("#pins").innerHTML = parts
+    .map(
+      (p, i) =>
+        `<button data-zone="${i}" title="${p}" aria-label="${p}" class="${i === zone ? "active" : ""}" style="left:${pos[i][0]}%;top:${pos[i][1]}%">+</button>`,
+    )
+    .join("");
+  $("#parts").innerHTML = parts
+    .map(
+      (p, i) =>
+        `<button data-zone="${i}" class="${i === zone ? "active" : ""}"><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${paths.map((d, k) => `<path d="${d}" fill="${i === k ? "#b18467" : "none"}"/>`).join("")}<path d="M20 8V18M22 15H29"/></svg>${p}</button>`,
+    )
+    .join("");
+  $("#colors").innerHTML = palette
+    .map(
+      (c, i) =>
+        `<button data-color="${i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${c}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
+    )
+    .join("");
+  $("#shade").textContent = shades[colors[zone]];
+  $("#sizes").innerHTML = sizes
+    .map(
+      (s) =>
+        `<button data-size="${s}" class="${size === s ? "active" : ""}">${s}</button>`,
+    )
+    .join("");
+  $("#count").textContent = cart.length;
+  localStorage.cart = JSON.stringify(cart);
+  paint(canvas, colors);
+}
+render();
+ready.then(render);
+function modal(title, html) {
+  view(title);
+  $("#error").textContent = "";
+  $("#body").innerHTML = `<h2>${title}</h2>` + html;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+dialog.onclose = () => view("La Polaire");
+dialog.onclick = (e) => {
+  if (e.target === dialog) dialog.close();
+};
+const btn = (a, t, c = "") =>
+  `<button class="${c}" data-do="${a}">${t}</button>`;
+const email =
+  '<label>Adresse e-mail<input required type="email" name="email" autocomplete="email"></label>';
+async function api(path, data) {
+  const r = await fetch(
+    "/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  const result = await r.json();
+  if (!r.ok) throw Error(result.error);
+  return result;
+}
+function done(id) {
+  cart = [];
+  render();
+  modal(
+    "Commande de démonstration",
+    `Référence ${id.slice(0, 8)}. Aucun débit ni envoi ne sera effectué.` +
+      btn("close", "Retour à la boutique", "cta"),
+  );
+}
+const actions = {
+  close: () => dialog.close(),
+  reset() {
+    colors = [...initial];
+    zone = 0;
+    render();
+  },
+  zoom() {
+    modal(
+      "Votre création",
+      '<canvas width="1254" height="1254"></canvas>' +
+        btn("close", "Continuer la création", "cta"),
+    );
+    paint($("dialog canvas"), colors);
+  },
+  menu() {
+    modal(
+      "Atelier Polvé",
+      btn("close", "Personnaliser ma polaire") +
+        btn("guide", "Guide des tailles") +
+        btn("account", "Mon compte") +
+        btn("cart", "Mon panier") +
+        btn("privacy", "Confidentialité et cookies"),
+    );
+  },
+  guide() {
+    modal(
+      "Guide des tailles",
+      "<p>Mesurez votre tour de poitrine au point le plus large. Entre deux tailles, choisissez la plus grande pour une coupe ample.</p><table><tr><th>Taille</th><th>Tour de poitrine</th></tr>" +
+        sizes
+          .map(
+            (s, i) =>
+              `<tr><td>${s}</td><td>${80 + i * 6} à ${86 + i * 6} cm</td></tr>`,
+          )
+          .join("") +
+        "</table><p>Barème indicatif de démonstration.</p>",
+    );
+  },
+  privacy() {
+    modal(
+      "Confidentialité",
+      `<p>Le panier est conservé sur cet appareil. La session de connexion dure sept jours. Les informations de commande servent au traitement de votre achat.</p><p>Avec votre accord, nous enregistrons pendant 90 jours les vues, le temps visible et les clics sur les commandes de la boutique sous un identifiant aléatoire. Aucun texte saisi n’est suivi. Modifiez votre choix ici à tout moment.</p><p>Mesure d’audience ${localStorage.measure === "yes" ? "activée" : "désactivée"}.</p>` +
+        btn("yes", "Accepter") +
+        btn("no", "Refuser"),
+    );
+  },
+  yes() {
+    localStorage.measure = "yes";
+    render();
+    if (dialog.open) dialog.close();
+    else view(page);
+  },
+  no() {
+    localStorage.measure = "no";
+    localStorage.removeItem("visitor");
+    render();
+    dialog.close();
+  },
+  add() {
+    if (!size) {
+      $("#warn").textContent = "Veuillez choisir une taille.";
+      return;
+    }
+    if (cart.length >= 12) return actions.cart();
+    track("Ajout validé");
+    cart.push({ colors: [...colors], size });
+    render();
+    actions.cart();
+  },
+  cart() {
+    modal(
+      "Mon panier",
+      cart.length
+        ? cart
+            .map(
+              (x, i) =>
+                `<div class="item"><canvas width="1254" height="1254"></canvas>La Polaire · ${price} €<br>${description(x)}<button class="link" data-remove="${i}">Retirer</button></div>`,
+            )
+            .join("") +
+            `<p>Total · ${price * cart.length} €</p>` +
+            btn("checkout", "Commander", "cta") +
+            btn("close", "Continuer mes achats")
+        : "Votre panier est vide." + btn("close", "Créer ma polaire", "cta"),
+    );
+    document
+      .querySelectorAll("dialog canvas")
+      .forEach((el, i) => paint(el, cart[i].colors));
+  },
+  async account() {
+    me = await api("me");
+    if (!me.email) return actions.login();
+    modal(
+      "Mon compte",
+      '<p id="address"></p>' +
+        btn("logout", "Se déconnecter", "link") +
+        "<h3>Mes commandes</h3>" +
+        (me.orders
+          .map(
+            (o) =>
+              `<div class="item">${o.date.slice(0, 10)} · ${o.status}<br>${JSON.parse(o.items).map(description).join("<br>")}</div>`,
+          )
+          .join("") || "Aucune commande.") +
+        (cart.length ? btn("cart", "Revoir mon panier", "cta") : ""),
+    );
+    $("#address").textContent = me.email;
+  },
+  login() {
+    auth(false);
+  },
+  register() {
+    auth(true);
+  },
+  async logout() {
+    await api("logout", {});
+    dialog.close();
+  },
+  async checkout() {
+    me = await api("me");
+    modal(
+      "Commander",
+      `<p>${price * cart.length} € · Livraison en France incluse</p><form id="checkout">${me.email ? '<p id="address"></p>' : "<h3>Continuer sans compte</h3>" + email}<p>${me.demo ? "Démonstration sans débit ni expédition." : "Renseignez votre adresse de livraison sur Stripe."}</p><button class="cta">${me.demo ? "Simuler la commande" : "Payer sur Stripe"}</button></form>` +
+        (me.email
+          ? ""
+          : btn("login", "Se connecter") + btn("register", "Créer un compte")) +
+        (!localStorage.measure
+          ? "<hr><p>Acceptez-vous la mesure d’audience facultative (clics et durée des visites) ?</p>" +
+            btn("privacy", "Gérer mes préférences", "link")
+          : ""),
+    );
+    if (me.email) $("#address").textContent = me.email;
+  },
+};
+function auth(create) {
+  modal(
+    create ? "Créer un compte" : "Connexion",
+    `<form id="auth">${email}<label>Mot de passe (10 caractères minimum)<input type="password" name="password" required minlength="10"></label><button class="cta">${create ? "Créer mon compte" : "Se connecter"}</button></form>` +
+      btn(
+        create ? "login" : "register",
+        create ? "Se connecter" : "Créer un compte",
+      ),
+  );
+  $("#auth").dataset.create = String(create);
+}
+document.onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target,
+    b = form.querySelector("button"),
+    data = Object.fromEntries(new FormData(form));
+  b.disabled = true;
+  try {
+    if (form.id === "auth") {
+      await api("auth", { ...data, create: form.dataset.create === "true" });
+      await actions.account();
+    } else {
+      const r = await api("checkout", { ...data, items: cart });
+      if (r.url) location.assign(r.url);
+      else done(r.id);
+    }
+  } catch (err) {
+    $("#error").textContent = err.message;
+    b.disabled = false;
+  }
+};
+document.onclick = async (e) => {
+  if (e.target === canvas) {
+    const z = zoneAt(
+      e.offsetX / canvas.clientWidth,
+      e.offsetY / canvas.clientHeight,
+    );
+    if (z >= 0) {
+      zone = z;
+      track("Zone " + parts[z]);
+      render();
+    }
+    return;
+  }
+  const b = e.target.closest("button,summary");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.zone) {
+    zone = +d.zone;
+    track("Zone " + parts[zone]);
+  } else if (d.color) {
+    colors[zone] = +d.color;
+    track(parts[zone] + " · " + shades[d.color]);
+  } else if (d.size) {
+    size = d.size;
+    $("#warn").textContent = "";
+    track("Taille " + size);
+  } else if (d.remove) {
+    cart.splice(+d.remove, 1);
+    track("Retrait");
+    actions.cart();
+  } else {
+    if (d.do === "add" && size && cart.length < 12) return actions.add();
+    track(b.title || b.ariaLabel || b.textContent.trim());
+    try {
+      if (d.do) await actions[d.do]();
+    } catch (err) {
+      modal("Erreur", "Service momentanément indisponible.");
+    }
+    return;
+  }
+  render();
+};
+const params = new URLSearchParams(location.search);
+if (params.has("cancel")) actions.cart();
+if (params.has("order")) {
+  const id = params.get("order");
+  modal("Vérification du paiement", "Confirmation en cours…");
+  for (let i = 0; i < 10; i++) {
+    if ((await api("status/" + encodeURIComponent(id))).paid) {
+      cart = [];
+      render();
+      modal("Merci !", "Votre paiement est confirmé.");
+      history.replaceState(null, "", "/");
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (i === 9)
+      modal(
+        "Paiement en attente",
+        "Actualisez cette page pour vérifier le règlement avant toute nouvelle tentative.",
+      );
+  }
+}

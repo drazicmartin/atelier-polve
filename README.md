@@ -1,0 +1,23 @@
+# Atelier Polvé
+
+Boutique de démonstration monoproduit sous Node 24, Express, SQLite et Stripe Checkout. Voir [le comparatif](PAIEMENTS.md).
+
+## Essai
+
+Avec Node 24, lancer `npm ci`, `npm test`, puis `npm start`. Ouvrir http://localhost:3000. Sans clés Stripe, les commandes sont simulées. Utiliser uniquement des données fictives. Pour Docker local, lancer `docker compose build` puis `docker compose run --rm -p 127.0.0.1:3000:3000 boutique`.
+
+## Déploiement Coolify
+
+1. Dans le dossier extrait, si GitHub CLI est connecté avec les droits de création, exécuter `gh repo create atelier-polve --private --source=. --remote=origin --push`. Si le dossier .git a été omis à l’extraction, utiliser d’abord `git init -b main && git add . && git commit -m "Atelier Polvé"`.
+2. Créer une ressource Docker Compose à partir du dépôt, branche main, fichier /compose.yaml. Associer au service boutique un domaine HTTPS avec le port interne 3000 dans Coolify. Garder une seule instance et un seul proxy de confiance. Aucun port hôte requis.
+3. Définir PUBLIC_URL avec l’origine HTTPS sans barre finale et ADMIN_PASSWORD avec un secret aléatoire unique de 32 caractères ou plus. Sans secret de 12 caractères minimum, les statistiques et les commandes restent verrouillées sur /admin. Limiter aussi cette route et /stats par accès privé au niveau du proxy.
+4. Déployer, vérifier le contrôle de santé sur /me puis une simulation invité et une avec compte. Conserver le volume atelier monté sur /data. Sauvegarder régulièrement atelier.db avec l’API de sauvegarde SQLite ou le volume complet service arrêté. Vérifier la restauration avant mise en vente.
+5. Pour tester Stripe, enregistrer https://votre-domaine/webhook pour checkout.session.completed, définir STRIPE_SECRET_KEY avec la clé de test et STRIPE_WEBHOOK_SECRET avec le secret de cet endpoint. Redéployer. Tester succès, refus et annulation. Seul un webhook signé avec montant, devise et référence conformes marque la commande payée. Vérifier dans /admin la composition et l’adresse. Séparer bases et secrets de test et de production. Utiliser les secrets de production uniquement après validation. Aucun secret dans Git.
+
+## Avant la vente
+
+Valider avec l’atelier le prix de 149 € TTC supposé, la livraison France incluse, le barème XS–XXL, les teintes et la disponibilité. Le visuel généré à partir des références est indicatif, vérifier les échantillons physiques. Les manches sont assorties. Modifier static/product.mjs, static/index.html et le guide dans static/app.js pour adapter le catalogue. Le prix faisant foi est celui du serveur.
+
+Renseigner les mentions légales, CGV, médiation, délais, conditions de retour des pièces personnalisées, composition textile et politique de confidentialité. Faire valider fiscalité, gestion des consentements et durées de conservation. Configurer les reçus Stripe et la confirmation de commande. Prévoir vérification e-mail, récupération du mot de passe, suppression des comptes et gestion des remboursements avant ouverture publique. Aucune relance ni gestion automatique de stock ou d’expédition.
+
+Les statistiques facultatives comptent les navigateurs ayant accepté via le panneau sous le bouton d’achat ou le menu. Un identifiant local aléatoire distingue les visiteurs. Les vues incluent les fenêtres, le temps compte la visibilité de l’onglet, les clics concernent les contrôles instrumentés. Les événements sont purgés après environ 90 jours et les simulations ou commandes en attente après 30 jours. Les sessions expirent après sept jours. Le modèle unique empêche encore un classement entre produits. Les paiements et commandes restent enregistrés indépendamment du consentement.
