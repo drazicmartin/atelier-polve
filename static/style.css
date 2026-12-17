@@ -94,7 +94,7 @@ main {
   margin: 36px auto 60px;
 }
 section {
-  background: radial-gradient(ellipse at 45% 36%, #f8f6f1, #eeeae3);
+  background: radial-gradient(ellipse at 48% 39%, #fffefb, #f3efe9 74%, #ede8df);
   position: sticky;
   top: 15px;
   align-self: start;
@@ -121,9 +121,51 @@ aside svg {
   width: 19px;
 }
 #model {
-  width: min(83cqw, 78cqh);
+  width: min(89cqw, 82cqh);
   position: relative;
   margin-bottom: 3%;
+}
+.layers {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1;
+  filter: drop-shadow(1px 5px 5px #41220818) drop-shadow(3px 14px 14px #54351b12);
+}
+.layers canvas {
+  position: absolute;
+  filter: none;
+  transition: opacity 460ms ease-in-out;
+}
+/* Register the photo's zip centre (626, 620) with the 1310-unit camera. */
+.layers .photo {
+  left: calc(100% * 29 / 1310);
+  top: calc(100% * 35 / 1310);
+  width: calc(100% * 1254 / 1310);
+}
+.live .photo {
+  pointer-events: none;
+}
+.layers .orbit {
+  inset: 0;
+  opacity: 0;
+  mix-blend-mode: plus-lighter;
+}
+.rotating .layers canvas {
+  transition: opacity 100ms ease-out;
+}
+.rotating .photo {
+  opacity: 0;
+}
+.rotating .orbit {
+  opacity: 1;
+}
+#pins {
+  transition: opacity 220ms ease 180ms;
+}
+.rotating #pins {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
 }
 canvas {
   display: block;
@@ -134,14 +176,14 @@ canvas {
 #pins button {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 29px;
-  height: 29px;
-  background: #fffef9;
+  width: 26px;
+  height: 26px;
+  background: #fffef9ee;
   border-radius: 50%;
   box-shadow:
-    0 0 0 5px #ffffff50,
+    0 0 0 4px #ffffff50,
     0 1px 5px #311b1250;
-  font: 20px Arial;
+  font: 18px Arial;
   transition: 0.2s;
 }
 #pins button:hover,
@@ -154,10 +196,23 @@ canvas {
 }
 aside {
   position: absolute;
-  bottom: 4%;
+  bottom: 2.8%;
   gap: 9px;
   color: #62584f;
   font-size: 13px;
+}
+aside button {
+  color: #37251d;
+  gap: 6px;
+  margin-left: 9px;
+  min-height: 36px;
+}
+aside button::before {
+  content: "";
+  height: 15px;
+  width: 1px;
+  background: #cfc5b9;
+  margin-right: 12px;
 }
 article {
   padding-top: 14px;
@@ -402,7 +457,7 @@ th {
     padding: 26px 6%;
   }
   #model {
-    width: min(81cqw, 77cqh);
+    width: min(90cqw, 82cqh);
   }
   .tools {
     inset: 12px 12px auto;
@@ -418,6 +473,14 @@ th {
   }
   aside {
     font-size: 12px;
+    bottom: 1.5%;
+    gap: 5px;
+  }
+  aside button {
+    margin-left: 5px;
+  }
+  aside button::before {
+    margin-right: 5px;
   }
   footer {
     flex-wrap: wrap;
@@ -634,7 +697,14 @@ body:has(.expanded) {
   overflow: hidden;
 }
 .expanded #model {
-  width: min(97cqw, 88cqh);
+  width: min(99cqw, 88cqh, 100cqh - 72px);
+  margin-bottom: min(3cqw, 3cqh);
+}
+.expanded .live #pins {
+  display: none;
+}
+.expanded aside {
+  bottom: 1.5%;
 }
 @media (max-width: 760px) {
   #showcase canvas {
@@ -679,6 +749,8 @@ body:has(.expanded) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  #model .layers canvas,
+  #model #pins,
   #showcase canvas[data-offset] {
     animation: none;
     transition: none;

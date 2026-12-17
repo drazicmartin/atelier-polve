@@ -56,4 +56,42 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
   assert.equal(stats.pages[0].avg, 4);
   assert.equal(stats.orders.length, 2);
   assert.equal((await call("webhook", {})).status, 400);
+
+  await t.test("Filtre admin, avant et après connexion, sans modifier les commandes", async () => {
+    const admin = randomUUID();
+    const event = { page: "La Polaire", action: "Vue", seconds: 8 };
+    await call("event", { ...event, visitor: admin });
+    await call("event", { ...event, visitor: admin, action: "Ajout validé" });
+
+    const denied = await call("stats", { password: "wrong", visitor: admin });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get("set-cookie"), null);
+    assert.equal((await (await call("stats", { password })).json()).events.length, 4);
+
+    const login = await call("stats", { password, visitor: admin, period: 7 });
+    const filtered = await login.json();
+    assert.equal(filtered.includeAdmin, false);
+    assert.equal(filtered.adminViews, 1);
+    assert.equal(filtered.period, 7);
+    assert.equal(Date.parse(filtered.today) - Date.parse(filtered.start), 6 * 86400000);
+    for (const key of ["days", "pages", "actions", "events", "orders"])
+      assert.deepEqual(filtered[key], stats[key]);
+
+    // A new analytics ID can appear if consent is first granted after login.
+    cookie = "other=1; " + login.headers.get("set-cookie").split(";")[0];
+    assert.equal((await call("stats", {})).status, 403);
+    await call("event", { ...event, page: "Accueil", visitor: randomUUID() });
+    cookie = "";
+    const clean = await (await call("stats", { password })).json();
+    assert.deepEqual(clean, { ...stats, adminViews: 2 });
+    const all = await (await call("stats", { password, includeAdmin: true })).json();
+    assert.equal(all.days[0].visitors, 3);
+    assert.equal(all.days[0].clicks, 2);
+    assert.equal(all.pages.length, 2);
+    assert.equal(all.actions.length, 2);
+    assert.equal(all.events.length, 5);
+    assert.deepEqual(all.orders, stats.orders);
+    assert.equal((await call("stats", { password, period: 0 })).status, 400);
+    assert.equal((await call("stats", { password, includeAdmin: "false" })).status, 400);
+  });
 });

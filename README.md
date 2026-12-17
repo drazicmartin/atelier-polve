@@ -8,9 +8,17 @@ Avec Node 24, lancer `npm ci`, `npm test`, puis `npm start`. Ouvrir http://local
 
 ## Administration
 
-Le tableau de bord sur `/admin` utilise React, Ant Design et Recharts. Le code source se trouve dans `admin.jsx` et `admin.css`. La commande `npm start` compile ces fichiers avec esbuild au démarrage. Pour actualiser une instance locale déjà lancée, exécuter `npm run build` puis recharger la page. Docker effectue la compilation pendant la construction de l’image.
+Le tableau de bord sur `/admin` utilise React, Ant Design et Recharts. Le code source se trouve dans `admin.jsx`, `admin-data.mjs` et `admin.css`. La commande `npm start` compile ces fichiers avec esbuild au démarrage. Pour actualiser l’interface d’une instance locale déjà lancée, exécuter `npm run build` puis recharger la page. Une modification de `server.mjs` nécessite aussi un redémarrage du serveur. Docker effectue la compilation pendant la construction de l’image.
 
 La commande Actualiser utilise le mot de passe conservé en mémoire dans l’onglet. Déconnexion ou le rechargement de la page efface cet accès.
+
+**Vue d’ensemble et Audience** partagent une période de 7, 30 ou 90 jours, aujourd’hui inclus en heure de Paris. La période initiale est de 30 jours. Les commandes sont rattachées à leur date de création. Le graphique indique zéro les jours sans activité mesurée.
+
+**Exclure les visites admin** est activé à chaque connexion. Désactiver ce filtre pour réintégrer les visites dans les rapports. La page Audience indique combien de vues admin sont concernées. Les commandes restent visibles dans les deux cas.
+
+Après une connexion réussie, les événements déjà enregistrés sous l’identifiant de mesure du navigateur sont classés comme visites admin. Un cookie `adminVisit` commun aux administrateurs, valable 90 jours et limité à `/event`, permet de reconnaître les visites suivantes, même après déconnexion. Il ne donne aucun droit d’accès et ne modifie pas le consentement. Les identifiants classés restent exclus par défaut tant que des événements associés sont conservés. Se connecter une fois depuis chaque navigateur utilisé pour administrer la boutique. Sur un navigateur partagé, les visites des autres utilisateurs du même profil peuvent aussi être exclues.
+
+**Commandes** affiche tout l’historique disponible à la première ouverture depuis le menu. Les raccourcis du tableau de bord reprennent la période et l’état choisis. La recherche et les filtres sélectionnent des commandes entières. L’export CSV contient toutes leurs pièces, même sur les autres pages, avec une ligne par pièce, le nom et l’e-mail du client. Conserver ce fichier en lieu sûr. La fiche atelier imprimable depuis une commande omet les coordonnées du client.
 
 ## Déploiement Coolify
 

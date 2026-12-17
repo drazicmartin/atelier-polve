@@ -1,453 +1,532 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Alert,
-  Button,
-  Card,
-  Col,
-  ConfigProvider,
-  Descriptions,
-  Drawer,
-  Empty,
-  Flex,
-  Form,
-  Grid,
-  Input,
-  Layout,
-  Menu,
-  Row,
-  Select,
-  Space,
-  Statistic,
-  Table,
-  Tabs,
-  Tag,
-  Typography,
+  Alert, Button, ConfigProvider, Drawer, Empty, Grid, Input, Segmented,
+  Select, Switch, Table, Tabs, Tooltip, Typography,
 } from "antd";
 import fr from "antd/locale/fr_FR";
 import {
-  ArrowLeftOutlined,
-  BarChartOutlined,
-  DashboardOutlined,
-  LogoutOutlined,
-  MenuOutlined,
-  ReloadOutlined,
-  SearchOutlined,
-  ShoppingOutlined,
-  LockOutlined,
+  AppstoreOutlined, ArrowLeftOutlined, ArrowRightOutlined, ArrowUpOutlined,
+  BarChartOutlined, CalendarOutlined, CheckCircleOutlined, CloseOutlined,
+  DownloadOutlined, EyeInvisibleOutlined, EyeOutlined, InfoCircleOutlined,
+  LockOutlined, LogoutOutlined, MenuOutlined, PrinterOutlined, ReloadOutlined, ShopOutlined,
+  RightOutlined, SearchOutlined, ShoppingCartOutlined, ShoppingOutlined, SkinOutlined,
 } from "@ant-design/icons";
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis,
+  Tooltip as ChartTooltip, CartesianGrid,
 } from "recharts";
-import { parts, shades, palette, description } from "./static/product.mjs";
+import { parts, shades, palette, sizes } from "./static/product.mjs";
+import {
+  chartDays, date, dayLabel, filterOrders, normalize, ordersCsv, parseOrder,
+} from "./admin-data.mjs";
 import "antd/dist/reset.css";
 import "./admin.css";
 
-const { Title, Text } = Typography;
 const sections = [
-  { key: "overview", label: "Vue d’ensemble", icon: <DashboardOutlined /> },
+  { key: "overview", label: "Vue d’ensemble", icon: <AppstoreOutlined /> },
   { key: "orders", label: "Commandes", icon: <ShoppingOutlined /> },
   { key: "stats", label: "Audience", icon: <BarChartOutlined /> },
 ];
-const dateTime = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: "Europe/Paris",
-  dateStyle: "short",
-  timeStyle: "short",
-});
-const date = (value) => dateTime.format(new Date(value));
-const dayLabel = (day) => day.split("-").reverse().join("/");
-const status = (value) => (
-  <Tag color={{ Payée: "green", "En attente": "gold", Démo: "blue" }[value]}>
-    {value}
-  </Tag>
-);
-const normalize = (s) =>
-  s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const states = ["Payée", "En attente", "Démo"];
+const periods = [7, 30, 90].map((value) => ({ value, label: value + " derniers jours" }));
+const allDates = [{ value: 0, label: "Toutes les dates" }, ...periods];
+const number = (n) => n.toLocaleString("fr-FR");
+const pieceCount = (orders) => orders.reduce((n, o) => n + o.items.length, 0);
+const plural = (n, word) => number(n) + " " + word + (n > 1 ? "s" : "");
 const compare = (field) => (a, b) =>
   typeof a[field] === "number"
     ? a[field] - b[field]
     : a[field].localeCompare(b[field], "fr");
 const column = (title, dataIndex, render) => ({
-  title,
-  dataIndex,
-  render,
-  sorter: compare(dataIndex),
+  title, dataIndex, render, sorter: compare(dataIndex),
 });
-const searchBox = (value, onChange, placeholder) => (
-  <Input
-    type="search"
-    aria-label={placeholder}
-    placeholder={placeholder}
-    prefix={<SearchOutlined />}
-    allowClear
-    value={value}
-    onChange={(e) => onChange(e.target.value)}
-  />
-);
+const pagination = {
+  defaultPageSize: 10,
+  showSizeChanger: true,
+  pageSizeOptions: [10, 25, 50],
+  showTotal: (n) => plural(n, "résultat"),
+  responsive: true,
+  hideOnSinglePage: true,
+};
+
+function Brand() {
+  return (
+    <a className="brand" href="/">
+      <svg viewBox="0 0 52 38" fill="none" aria-hidden="true">
+        <circle cx="36" cy="8" r="4.3" fill="currentColor" />
+        <path d="M2 32 19 6l9 14m-8 12 13-19 17 19H2M12 32l10-15m7 15 7-10"
+          stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round" />
+      </svg>
+      Atelier Polvé
+    </a>
+  );
+}
+
+function Login({ onLogin, busy, error }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <main className="login">
+      <div className="login-panel">
+        <Brand />
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          onLogin(event.currentTarget.elements.password.value);
+        }}>
+          <div className="eyebrow">Accès privé</div>
+          <h1>Administration</h1>
+          <p>Connectez-vous pour gérer votre boutique.</p>
+          <label htmlFor="password">Mot de passe</label>
+          <Input
+            type={visible ? "text" : "password"}
+            id="password"
+            name="password"
+            required
+            autoComplete="current-password"
+            placeholder="Votre mot de passe"
+            prefix={<LockOutlined />}
+            suffix={
+              <button type="button" className="eye"
+                aria-label={(visible ? "Masquer" : "Afficher") + " le mot de passe"}
+                onClick={() => setVisible(!visible)}>
+                {visible ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+              </button>
+            }
+          />
+          {error && <Alert showIcon type="error" message={error} />}
+          <Button type="primary" htmlType="submit" block loading={busy}>
+            Se connecter <ArrowRightOutlined />
+          </Button>
+        </form>
+        <a href="/" className="back"><ArrowLeftOutlined /> Retour à la boutique</a>
+      </div>
+      <div className="login-photo"><img src="/atelier.webp" alt="" /></div>
+    </main>
+  );
+}
+
+function Status({ value }) {
+  return <span className="status" data-state={value}>{value}</span>;
+}
+
+function Fleece({ colors }) {
+  const [top, bottom, sleeves, collar, pocket] = colors.map((id) => palette[id]);
+  return (
+    <svg className="fleece" viewBox="0 0 48 48" aria-hidden="true"
+      stroke="#442e2544" strokeWidth=".8" strokeLinejoin="round">
+      <path d="M14 9 6 14 1 39l8 1 5-18m20-13 8 5 5 25-8 1-5-18" fill={sleeves} />
+      <path d="M13 10 20 7h8l7 3v17H13Z" fill={top} />
+      <path d="M13 27h22v15H13z" fill={bottom} />
+      <path d="M18 8V3q6-1 12 0v5l-6 2Z" fill={collar} />
+      <path d="M26 16h7v8h-7z" fill={pocket} />
+      <path d="M24 9v13m2-4h7" fill="none" stroke="#38271ec9" />
+    </svg>
+  );
+}
 
 function OrderDetails({ order, onClose }) {
   const shipping = order?.shipping;
   const address = shipping?.address;
+  const delivery = [
+    shipping?.name,
+    address?.line1,
+    address?.line2,
+    [address?.postal_code, address?.city].filter(Boolean).join(" "),
+    address?.state,
+    address?.country,
+    shipping?.phone,
+  ].filter(Boolean).join("\n");
   return (
-    <Drawer
-      title="Détail de la commande"
-      width="min(100vw, 490px)"
-      open={!!order}
-      onClose={onClose}
-    >
+    <Drawer title="Détail de la commande" width="min(100vw, 520px)"
+      rootClassName="order-drawer" open={!!order} onClose={onClose}
+      footer={<Button block type="primary" icon={<PrinterOutlined />}
+        onClick={() => window.print()}>Imprimer la fiche atelier</Button>}>
       {order && (
-        <Space direction="vertical" size="large" style={{ width: "100%" }}>
-          <Flex justify="space-between">
-            {status(order.status)}
-            <Text>{date(order.date)}</Text>
-          </Flex>
-          <Text copyable>{order.id}</Text>
-          <Descriptions
-            column={1}
-            size="small"
-            title="Client et livraison"
-            items={[
-              {
-                key: "email",
-                label: "E-mail",
-                children: <Text copyable>{order.email}</Text>,
-              },
-              {
-                key: "delivery",
-                label: "Livraison",
-                children: shipping ? (
-                  <div>
-                    {[
-                      shipping.name,
-                      address?.line1,
-                      address?.line2,
-                      [address?.postal_code, address?.city]
-                        .filter(Boolean)
-                        .join(" "),
-                      address?.state,
-                      address?.country,
-                      shipping.phone,
-                    ]
-                      .filter(Boolean)
-                      .map((line, i) => (
-                        <div key={i}>{line}</div>
-                      ))}
-                  </div>
-                ) : (
-                  "Non renseignée"
-                ),
-              },
-            ]}
-          />
+        <div className="sheet">
+          <h2 className="print-heading">Atelier Polvé · Fiche atelier</h2>
+          <div className="line"><Status value={order.status} /> {date(order.date)}</div>
+          <Typography.Text copyable>{order.id}</Typography.Text>
+          <div className="delivery">
+            <h2>Client et livraison</h2>
+            <Typography.Text copyable>{order.email}</Typography.Text>
+            <div>{delivery ? (
+              <Typography.Text copyable>{delivery}</Typography.Text>
+            ) : "Adresse non renseignée"}</div>
+          </div>
+          <h2>{plural(order.items.length, "pièce")}</h2>
           {order.items.map((item, i) => (
-            <Card
-              key={i}
-              size="small"
-              title={"Polaire " + (i + 1)}
-              extra={<Tag>Taille {item.size}</Tag>}
-            >
-              {parts.map((part, k) => (
-                <Flex key={part} justify="space-between" className="part">
-                  <Text type="secondary">{part}</Text>
-                  <Space>
-                    <span
-                      className="sample"
-                      style={{ background: palette[item.colors[k]] }}
-                    />
-                    {shades[item.colors[k]]}
-                  </Space>
-                </Flex>
-              ))}
-            </Card>
+            <article key={i} className="garment">
+              <div className="line">
+                <strong>Polaire {i + 1}</strong><b>Taille {item.size}</b>
+              </div>
+              <div className="composition">
+                <Fleece colors={item.colors} />
+                <div>
+                  {parts.map((part, k) => (
+                    <div className="part" key={part}>
+                      <span>{part}</span>
+                      <i style={{ background: palette[item.colors[k]] }} />
+                      {shades[item.colors[k]]}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </article>
           ))}
-        </Space>
+        </div>
       )}
     </Drawer>
   );
 }
 
-function Orders({ orders, recent = false, onOpen }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("");
-  const rows = recent
-    ? orders.slice(0, 5)
-    : orders.filter(
-        (o) =>
-          (!filter || filter === o.status) &&
-          normalize(
-            [o.id, o.email, o.shipping?.name, ...o.items.map(description)].join(
-              " ",
-            ),
-          ).includes(normalize(query.trim())),
-      );
-  const columns = [
-    {
-      ...column("Commande", "id", (id, o) => (
-        <Space direction="vertical" size={0}>
-          <Button
-            type="link"
-            style={{ padding: 0, height: "auto" }}
-            onClick={() => onOpen(o)}
-          >
-            #{id.slice(0, 8)}
-          </Button>
-          <Text type="secondary">{date(o.date)}</Text>
-        </Space>
-      )),
-      sorter: compare("date"),
-    },
-    { ...column("Client", "email"), responsive: ["md"] },
-    {
-      ...column("Pièces", "items", (items) => items.length),
-      sorter: (a, b) => a.items.length - b.items.length,
-      responsive: ["lg"],
-    },
-    column("État", "status", status),
-    {
-      title: "",
-      align: "right",
-      responsive: ["sm"],
-      render: (_, o) => <Button onClick={() => onOpen(o)}>Détails</Button>,
-    },
-  ];
+function SearchBox({ value, onChange, placeholder }) {
   return (
-    <>
-      {!recent && (
-        <Flex gap={12} wrap className="filters">
-          {searchBox(query, setQuery, "Référence, client ou composition")}
-          <Select
-            aria-label="État de la commande"
-            value={filter}
-            onChange={setFilter}
-            options={["", "Payée", "En attente", "Démo"].map((value) => ({
-              value,
-              label: value || "Tous les états",
-            }))}
-          />
-        </Flex>
-      )}
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={rows}
-        pagination={recent ? false : pagination}
-        size="middle"
-        onRow={(o) => ({
-          onClick: () => onOpen(o),
-          style: { cursor: "pointer" },
-        })}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={orders.length ? "Aucun résultat" : "Aucune commande"}
-            />
-          ),
-        }}
-      />
-    </>
+    <Input type="search" aria-label={placeholder} placeholder={placeholder}
+      prefix={<SearchOutlined />} allowClear value={value}
+      onChange={(e) => onChange(e.target.value)} />
   );
 }
-const pagination = {
-  defaultPageSize: 10,
-  showSizeChanger: true,
-  pageSizeOptions: [10, 25, 50],
-  showTotal: (n) => n + (n === 1 ? " résultat" : " résultats"),
-  responsive: true,
-};
-function Report({ rows, columns }) {
-  const [q, setQ] = useState("");
-  const filtered = rows.filter((row) =>
-    normalize(columns.map((c) => row[c.dataIndex]).join(" ")).includes(
-      normalize(q),
-    ),
-  );
+function Period({ value, onChange, disabled, orders = false }) {
   return (
-    <>
-      <div className="filters">
-        {searchBox(q, setQ, "Rechercher dans ce rapport")}
-      </div>
-      <Table
-        size="small"
-        dataSource={filtered}
-        columns={columns}
-        pagination={pagination}
-        scroll={{ x: columns.length === 4 ? 580 : 300 }}
-      />
-    </>
-  );
-}
-function Reports({ data }) {
-  const mobile = !Grid.useBreakpoint().md;
-  const [active, setActive] = useState("days");
-  const tabs = [
-    [
-      "days",
-      "Visites",
-      [
-        column("Jour", "day", dayLabel),
-        column("Visiteurs uniques", "visitors"),
-        column("Clics", "clicks"),
-      ],
-    ],
-    [
-      "pages",
-      "Pages et fenêtres",
-      [
-        column("Page", "page"),
-        column("Vues", "views"),
-        column("Secondes par vue", "avg"),
-      ],
-    ],
-    [
-      "actions",
-      "Clics et couleurs",
-      [column("Action", "action"), column("Total", "n")],
-    ],
-    [
-      "events",
-      "500 dernières interactions",
-      [
-        column("Date", "stamp", date),
-        column("Visiteur", "visitor"),
-        column("Page", "page"),
-        column("Action", "action"),
-      ],
-    ],
-  ];
-  const items = tabs.map(([key, label, columns]) => ({
-    key,
-    label,
-    children: (
-      <Report
-        key={key}
-        columns={columns}
-        rows={data[key].map((row, i) => ({ ...row, key: i }))}
-      />
-    ),
-  }));
-  return (
-    <Card>
-      <Text type="secondary">
-        Audience ayant accepté la mesure sur les 90 derniers jours. Heures de
-        Paris. Les jours sans visite mesurée sont omis.
-      </Text>
-      {mobile ? (
-        <>
-          <Select
-            aria-label="Rapport"
-            style={{ width: "100%", marginBlock: 16 }}
-            value={active}
-            onChange={setActive}
-            options={items.map(({ label, key }) => ({ value: key, label }))}
-          />
-          {items.find((i) => i.key === active).children}
-        </>
-      ) : (
-        <Tabs items={items} activeKey={active} onChange={setActive} />
-      )}
-    </Card>
+    <Select aria-label="Période" className="period" prefix={<CalendarOutlined />}
+      options={orders ? allDates : periods} value={value}
+      onChange={onChange} disabled={disabled} />
   );
 }
 
-function Overview({ data, navigate, onOpen }) {
-  const [metric, setMetric] = useState("visitors");
-  const paid = data.orders.filter((o) => o.status === "Payée");
-  const values = [
-    [
-      "Vues de La Polaire",
-      data.pages.find((p) => p.page === "La Polaire")?.views || 0,
-      "Sur 90 jours",
-    ],
-    [
-      "Ajouts au panier",
-      data.actions.find((a) => a.action === "Ajout validé")?.n || 0,
-      "Sur 90 jours",
-    ],
-    ["Commandes payées", paid.length, "Depuis l’ouverture"],
-    [
-      "Pièces payées",
-      paid.reduce((n, o) => n + o.items.length, 0),
-      "Depuis l’ouverture",
-    ],
+function ItemSummary({ items }) {
+  const counts = sizes.map((size) => ({
+    size, count: items.filter((item) => item.size === size).length,
+  }));
+  const summary = counts.filter(({ count }) => count)
+    .map(({ size, count }) => count > 1 ? count + " × " + size : size).join(", ");
+  return <span><b>{items.length}</b> · {summary}</span>;
+}
+
+function OrderTable({ rows, onOpen, recent = false, onReset }) {
+  const columns = [
+    {
+      ...column("Commande", "id", (id, o) => (
+        <div className="order-id">
+          <Fleece colors={o.items[0].colors} />
+          <div>
+            <button type="button" onClick={(event) => {
+              event.stopPropagation();
+              onOpen(o);
+            }}>#{id.slice(0, 8)}</button>
+            <small>{date(o.date)}</small>
+            <small className="compact-client">{o.shipping?.name || o.email}</small>
+          </div>
+        </div>
+      )),
+      sorter: compare("date"),
+    },
+    {
+      ...column("Client", "email", (email, o) => (
+        <div>{o.shipping?.name && <strong>{o.shipping.name}</strong>}
+          <span className="email">{email}</span>
+        </div>
+      )),
+      responsive: ["md"],
+    },
+    {
+      ...column("Pièces", "items", (items) => <ItemSummary items={items} />),
+      sorter: (a, b) => a.items.length - b.items.length,
+      responsive: ["lg"],
+      width: "17%",
+    },
+    {
+      ...column("État", "status", (value) => <Status value={value} />),
+      width: 130,
+    },
+    {
+      title: "", width: 48, align: "center", responsive: ["sm"],
+      render: () => <RightOutlined className="chevron" />,
+    },
   ];
   return (
-    <Flex vertical gap={20}>
-      <Row gutter={[14, 14]}>
-        {values.map(([title, value, period]) => (
-          <Col xs={12} lg={6} key={title}>
-            <Card className="metric">
-              <Statistic title={title} value={value} groupSeparator=" " />
-              <Text type="secondary">{period}</Text>
-            </Card>
-          </Col>
+    <Table rowKey="id" className="order-table"
+      columns={recent ? columns.map((col) => ({ ...col, sorter: false })) : columns}
+      dataSource={rows} pagination={recent ? false : pagination}
+      size="middle" tableLayout="fixed"
+      onRow={(o) => ({ onClick: () => onOpen(o) })}
+      locale={{ emptyText: (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={onReset ? "Aucune commande ne correspond aux filtres" : "Aucune commande à afficher"}>
+          {onReset && <Button onClick={onReset}>Effacer les filtres</Button>}
+        </Empty>
+      ) }} />
+  );
+}
+
+function exportOrders(orders, today) {
+  const blob = new Blob([ordersCsv(orders)], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "commandes-" + today + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function Orders({ data, onOpen, filters, setFilters }) {
+  const rows = filterOrders(data, filters);
+  const update = (key) => (value) => setFilters({ ...filters, [key]: value });
+  const reset = () => setFilters({});
+  const active = Object.values(filters).some(Boolean);
+  return (
+    <section className="panel orders">
+      <div className="line panel-head">
+        <h2 aria-live="polite">{plural(rows.length, "commande")} <span>· {plural(pieceCount(rows), "pièce")}</span></h2>
+        <Button type="primary" icon={<DownloadOutlined />} disabled={!rows.length}
+          onClick={() => exportOrders(rows, data.today)}>Exporter en CSV</Button>
+      </div>
+      <div className="filters">
+        <SearchBox value={filters.query || ""} onChange={update("query")}
+          placeholder="Référence, client, ville ou couleur" />
+        <Select aria-label="État de la commande" value={filters.status || ""}
+          onChange={update("status")}
+          options={["", ...states].map((value) => ({ value, label: value || "Tous les états" }))} />
+        <Select aria-label="Taille" value={filters.size || ""}
+          onChange={update("size")}
+          options={["", ...sizes].map((value) => ({ value, label: value || "Toutes tailles" }))} />
+        <Period orders value={filters.period || 0} onChange={update("period")} />
+        {active && rows.length > 0 && <Button type="text" aria-label="Effacer les filtres"
+          title="Effacer les filtres" icon={<CloseOutlined />} onClick={reset} />}
+      </div>
+      <OrderTable rows={rows} onOpen={onOpen} onReset={active ? reset : null} />
+    </section>
+  );
+}
+
+const reports = [
+  [
+    "days", "Visites", [
+      column("Jour", "day", dayLabel),
+      column("Visiteurs uniques", "visitors"),
+      column("Clics", "clicks"),
+    ],
+  ],
+  [
+    "pages", "Pages et fenêtres", [
+      column("Page", "page"),
+      column("Vues", "views"),
+      column("Secondes par vue", "avg"),
+    ],
+  ],
+  [
+    "actions", "Clics et couleurs",
+    [column("Action", "action"), column("Total", "n")],
+  ],
+  [
+    "events", "500 dernières interactions", [
+      column("Date", "stamp", date),
+      column("Visiteur", "visitor"),
+      column("Page", "page"),
+      column("Action", "action"),
+    ],
+  ],
+];
+
+function Report({ rows, columns }) {
+  const [query, setQuery] = useState("");
+  const q = normalize(query);
+  const filtered = rows.filter((row) =>
+    normalize(columns.map(({ dataIndex, render }) => {
+      const value = row[dataIndex];
+      return render ? render(value) : value;
+    }).join(" ")).includes(q),
+  );
+  return (
+    <>
+      <SearchBox value={query} onChange={setQuery} placeholder="Rechercher dans ce rapport" />
+      <Table size="middle" dataSource={filtered} columns={columns}
+        pagination={pagination} scroll={{ x: columns.length === 4 ? 580 : 320 }}
+        locale={{ emptyText: q ? "Aucun résultat" : "Aucune donnée sur cette période" }} />
+    </>
+  );
+}
+function adminSummary({ adminViews, includeAdmin }) {
+  if (!adminViews) return "Aucune vue admin identifiée";
+  const state = includeAdmin ? "incluse" : "exclue";
+  return plural(adminViews, "vue") + " admin " + state + (adminViews > 1 ? "s" : "");
+}
+
+function Reports({ data }) {
+  const mobile = !Grid.useBreakpoint().md;
+  const [active, setActive] = useState("days");
+  const items = reports.map(([key, label, columns]) => ({
+    key, label,
+    children: (
+      <Report key={key} columns={columns}
+        rows={data[key].map((row, i) => ({ ...row, key: i }))} />
+    ),
+  }));
+  return (
+    <section className="panel reports">
+      <p>Visites avec consentement, en heure de Paris. Les jours sans activité mesurée sont omis.</p>
+      <p aria-live="polite">{adminSummary(data)} sur cette période.</p>
+      {mobile ? (
+        <>
+          <Select aria-label="Rapport" value={active} onChange={setActive}
+            options={items.map(({ label, key }) => ({ value: key, label }))} />
+          {items.find((i) => i.key === active).children}
+        </>
+      ) : <Tabs items={items} activeKey={active} onChange={setActive} />}
+    </section>
+  );
+}
+
+const metrics = [
+  { value: "visitors", label: "Visiteurs" },
+  { value: "clicks", label: "Clics" },
+];
+function AudienceChart({ data }) {
+  const [metric, setMetric] = useState("visitors");
+  const visitors = metric === "visitors";
+  return (
+    <section className="panel audience">
+      <div className="line">
+        <h2>Audience</h2>
+        <Segmented aria-label="Indicateur" value={metric} onChange={setMetric} options={metrics} />
+      </div>
+      <p>{visitors ? "Visiteurs uniques" : "Clics"} par jour · Avec consentement</p>
+      {data.days.length ? (
+        <ResponsiveContainer width="100%" height={210}>
+          <AreaChart data={chartDays(data)}
+            margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="tint" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#cc693c" stopOpacity=".25" />
+                <stop offset="100%" stopColor="#cc693c" stopOpacity=".02" />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="#ebe6df" strokeDasharray="4 4" />
+            <XAxis dataKey="day" tickFormatter={(day) => dayLabel(day).slice(0, 5)}
+              minTickGap={22} tickLine={false} axisLine={false} tickMargin={10}
+              interval="preserveStartEnd" />
+            <YAxis allowDecimals={false} axisLine={false} tickLine={false} width="auto" />
+            <ChartTooltip labelFormatter={dayLabel} />
+            <Area dataKey={metric} name={visitors ? "Visiteurs uniques" : "Clics"}
+              stroke="#aa5030" strokeWidth={2.5} fill="url(#tint)" type="monotone"
+              dot={data.period === 7 ? { r: 3 } : false} isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      ) : (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+          data.adminViews && !data.includeAdmin
+            ? "Seules des visites admin ont été mesurées sur cette période."
+            : "Aucune visite mesurée sur cette période"
+        } />
+      )}
+    </section>
+  );
+}
+
+function OrderBreakdown({ orders, onSelect }) {
+  const counts = states.map((state) => orders.filter((o) => o.status === state).length);
+  return (
+    <section className="panel breakdown">
+      <h2>Commandes</h2>
+      <strong>{number(orders.length)}</strong>
+      <div className="distribution" aria-hidden="true">
+        {states.map((state, i) => (
+          <span key={state} data-state={state} style={{ flex: counts[i] }} />
         ))}
-      </Row>
-      <Card>
-        <Flex justify="space-between" align="center" wrap gap={8}>
-          <Title level={4}>Audience</Title>
-          <Select
-            aria-label="Indicateur"
-            value={metric}
-            onChange={setMetric}
-            options={[
-              { value: "visitors", label: "Visiteurs uniques" },
-              { value: "clicks", label: "Clics" },
-            ]}
-            style={{ width: 175 }}
-          />
-        </Flex>
-        <p>
-          90 derniers jours · Uniquement les jours avec des visites mesurées
-          après consentement
-        </p>
-        {data.days.length ? (
-          <ResponsiveContainer width="100%" height={215}>
-            <AreaChart
-              data={[...data.days].reverse()}
-              margin={{ top: 10, right: 22, left: -20 }}
-            >
-              <CartesianGrid vertical={false} stroke="#eee9e4" />
-              <XAxis
-                dataKey="day"
-                tickFormatter={(day) => dayLabel(day).slice(0, 5)}
-                minTickGap={24}
-                tickLine={false}
-              />
-              <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
-              <Tooltip labelFormatter={dayLabel} />
-              <Area
-                dataKey={metric}
-                name={metric === "visitors" ? "Visiteurs uniques" : "Clics"}
-                stroke="#994b2f"
-                strokeWidth={2}
-                fill="#f3dfd1"
-                dot={{ r: 3 }}
-                isAnimationActive={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        ) : (
-          <Empty description="Aucune visite mesurée" />
-        )}
-      </Card>
-      <Card
-        title="Dernières commandes"
-        extra={
-          <Button type="link" onClick={() => navigate("orders")}>
-            Voir tout
-          </Button>
-        }
-      >
-        <Orders orders={data.orders} recent onOpen={onOpen} />
-      </Card>
-    </Flex>
+      </div>
+      {states.map((state, i) => (
+        <button key={state} className="state-row" data-state={state}
+          onClick={() => onSelect(state)}>
+          {["Payées", "En attente", "Démo"][i]}
+          <b>{number(counts[i])}</b> <RightOutlined className="chevron" />
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function Overview({ data, showOrders, onOpen }) {
+  const orders = filterOrders(data, { period: data.period });
+  const paid = orders.filter((o) => o.status === "Payée");
+  const values = [
+    ["Vues de La Polaire", data.pages.find((p) => p.page === "La Polaire")?.views || 0, <EyeOutlined />],
+    ["Ajouts au panier", data.actions.find((a) => a.action === "Ajout validé")?.n || 0, <ShoppingCartOutlined />],
+    ["Commandes payées", paid.length, <CheckCircleOutlined />],
+    ["Pièces vendues", pieceCount(paid), <SkinOutlined />],
+  ];
+  return (
+    <div className="overview">
+      <div className="metrics">
+        {values.map(([title, value, icon]) => (
+          <div className="panel metric" key={title}>
+            <span className="metric-icon">{icon}</span>
+            <span>{title}</span>
+            <strong>{number(value)}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="charts">
+        <AudienceChart data={data} />
+        <OrderBreakdown orders={orders} onSelect={showOrders} />
+      </div>
+      <section className="panel">
+        <div className="line panel-head">
+          <h2>Dernières commandes</h2>
+          <Button type="link" onClick={() => showOrders()}>Voir tout <ArrowRightOutlined /></Button>
+        </div>
+        <OrderTable rows={orders.slice(0, 5)} recent onOpen={onOpen} />
+      </section>
+    </div>
+  );
+}
+
+function Navigation({ section, navigate, logout }) {
+  return (
+    <nav className="nav" aria-label="Administration">
+      <Brand />
+      <div className="eyebrow">Administration</div>
+      {sections.map(({ key, label, icon }) => (
+        <button key={key} aria-current={section === key ? "page" : undefined}
+          onClick={() => navigate(key)}>{icon}{label}</button>
+      ))}
+      <a href="/" target="_blank" rel="noopener noreferrer">
+        <ShopOutlined /> Voir la boutique <ArrowUpOutlined rotate={45} />
+      </a>
+      <button onClick={logout}><LogoutOutlined /> Déconnexion</button>
+    </nav>
+  );
+}
+
+function Heading({ section, data, busy, refresh, openMenu }) {
+  const orderPage = section === "orders";
+  return (
+    <header className="heading">
+      <div className="page-title">
+        <Button className="menu-toggle" aria-label="Menu" icon={<MenuOutlined />} onClick={openMenu} />
+        <div>
+          <h1>{sections.find((s) => s.key === section).label}</h1>
+          <small>{!orderPage && dayLabel(data.start) + " – " + dayLabel(data.today) + " · "}
+            Actualisé à {data.updated}</small>
+        </div>
+      </div>
+      {!orderPage && (
+        <div className="tools">
+          <div className="admin-filter">
+            <Switch id="admin-filter" checked={!data.includeAdmin}
+              disabled={busy} onChange={(exclude) => refresh({ includeAdmin: !exclude })} />
+            <label htmlFor="admin-filter">Exclure les visites admin</label>
+            <Tooltip trigger={["hover", "focus", "click"]} title={
+              <>{adminSummary(data)} sur cette période. Ce filtre masque les visites des navigateurs ayant servi à se connecter à l’administration. Les commandes restent visibles.</>
+            }>
+              <button type="button" aria-label="À propos du filtre admin"><InfoCircleOutlined /></button>
+            </Tooltip>
+          </div>
+          <Period value={data.period} disabled={busy}
+            onChange={(period) => refresh({ period })} />
+        </div>
+      )}
+      <Button aria-label="Actualiser" title="Actualiser" loading={busy}
+        icon={<ReloadOutlined />} onClick={() => refresh()} />
+    </header>
   );
 }
 
@@ -456,189 +535,127 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [section, setSection] = useState("overview");
-  const [order, setOrder] = useState(null);
+  const [orderId, setOrderId] = useState(null);
+  const [filters, setFilters] = useState({});
   const [open, setOpen] = useState(false);
   const desktop = Grid.useBreakpoint().lg;
-  const credential = React.useRef("");
-  async function load(password) {
+  const credential = useRef("");
+  const pending = useRef(null);
+
+  function logout() {
+    pending.current?.abort();
+    credential.current = "";
+    setOrderId(null);
+    setData(null);
+    setError("");
+    setFilters({});
+    setSection("overview");
+    setOpen(false);
+  }
+  async function load(password, period = 30, includeAdmin = false) {
+    if (busy) return;
+    const request = new AbortController();
+    pending.current = request;
     setBusy(true);
     setError("");
     try {
+      let visitor;
+      try {
+        if (localStorage.measure === "yes") visitor = localStorage.visitor;
+      } catch {
+        // Storage can be blocked even when administration is available.
+      }
       const response = await fetch("/stats", {
         method: "POST",
+        signal: request.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, visitor, period, includeAdmin }),
       });
       if (response.status === 429)
-        throw Error("Trop de tentatives. Réessayez plus tard.");
+        throw Error("Trop de tentatives. Réessayez dans une minute.");
       if (response.status === 403) {
-        credential.current = "";
-        setOrder(null);
-        setData(null);
+        logout();
         throw Error("Accès refusé ou administration non configurée.");
       }
       if (!response.ok)
         throw Error("Données indisponibles. Réessayez dans quelques instants.");
       const result = await response.json();
-      result.orders = result.orders.map((o) => ({
-        ...o,
-        items: JSON.parse(o.items),
-        shipping: o.shipping ? JSON.parse(o.shipping) : null,
-      }));
+      result.orders = result.orders.map(parseOrder);
+      result.updated = new Date().toLocaleTimeString("fr-FR", {
+        timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit",
+      });
       credential.current = password;
       setData(result);
     } catch (e) {
-      setError(
-        e instanceof TypeError
-          ? "Impossible de joindre le serveur."
-          : e.message,
-      );
+      if (e.name !== "AbortError")
+        setError(e instanceof TypeError ? "Impossible de joindre le serveur." : e.message);
     } finally {
+      pending.current = null;
       setBusy(false);
     }
   }
-  const alert = error && <Alert showIcon type="error" message={error} />;
-  const brand = (
-    <a className="brand" href="/">
-      Atelier Polvé
-    </a>
-  );
-  if (!data)
-    return (
-      <main className="login">
-        <Card>
-          {brand}
-          <Title level={2}>Administration</Title>
-          <Form layout="vertical" onFinish={({ password }) => load(password)}>
-            <Form.Item
-              name="password"
-              label="Mot de passe administrateur"
-              rules={[
-                { required: true, message: "Saisissez le mot de passe." },
-              ]}
-            >
-              <Input.Password
-                prefix={<LockOutlined />}
-                autoComplete="current-password"
-                size="large"
-              />
-            </Form.Item>
-            {alert}
-            <Button
-              type="primary"
-              htmlType="submit"
-              size="large"
-              block
-              loading={busy}
-            >
-              Se connecter
-            </Button>
-          </Form>
-          <Button href="/" type="link" icon={<ArrowLeftOutlined />}>
-            Retour à la boutique
-          </Button>
-        </Card>
-      </main>
-    );
+  if (!data) return <Login onLogin={load} busy={busy} error={error} />;
+
   function navigate(key) {
     setSection(key);
     setOpen(false);
     window.scrollTo(0, 0);
   }
-  const navigation = (
-    <Flex vertical gap={20} className="nav">
-      {brand}
-      <Menu
-        theme="dark"
-        mode="inline"
-        selectedKeys={[section]}
-        items={sections}
-        onClick={({ key }) => navigate(key)}
-      />
-      <Button type="text" href="/" icon={<ArrowLeftOutlined />}>
-        Boutique
-      </Button>
-      <Button
-        type="text"
-        icon={<LogoutOutlined />}
-        onClick={() => {
-          credential.current = "";
-          location.reload();
-        }}
-      >
-        Déconnexion
-      </Button>
-    </Flex>
-  );
+  function refresh({ period = data.period, includeAdmin = data.includeAdmin } = {}) {
+    load(credential.current, period, includeAdmin);
+  }
+  const navigation = <Navigation section={section} navigate={navigate} logout={logout} />;
   return (
-    <Layout style={{ minHeight: "100dvh" }}>
-      {desktop ? (
-        <Layout.Sider width={234}>{navigation}</Layout.Sider>
-      ) : (
-        <Drawer
-          placement="left"
-          width={275}
-          styles={{ body: { padding: 0 } }}
-          open={open}
-          onClose={() => setOpen(false)}
-        >
+    <div className="app">
+      {desktop ? navigation : (
+        <Drawer placement="left" width={275} styles={{ body: { padding: 0 } }}
+          open={open} onClose={() => setOpen(false)}>
           {navigation}
         </Drawer>
       )}
-      <Layout.Content>
-        <Flex className="heading" align="center" gap={12}>
-          {!desktop && (
-            <Button
-              aria-label="Menu"
-              icon={<MenuOutlined />}
-              onClick={() => setOpen(true)}
-            />
-          )}
-          <Title level={1}>
-            {sections.find((s) => s.key === section).label}
-          </Title>
-          <Button
-            aria-label="Actualiser"
-            loading={busy}
-            icon={<ReloadOutlined />}
-            onClick={() => load(credential.current)}
-          >
-            {desktop ? "Actualiser" : null}
-          </Button>
-        </Flex>
-        {alert}
+      <main className="workspace">
+        <Heading section={section} data={data} busy={busy} refresh={refresh}
+          openMenu={() => setOpen(true)} />
+        {error && <Alert showIcon type="error" message={error} />}
         {section === "overview" ? (
-          <Overview data={data} navigate={navigate} onOpen={setOrder} />
+          <Overview data={data} onOpen={(o) => setOrderId(o.id)}
+            showOrders={(status) => {
+              setFilters({ status, period: data.period });
+              navigate("orders");
+            }} />
         ) : section === "orders" ? (
-          <Card>
-            <Orders orders={data.orders} onOpen={setOrder} />
-          </Card>
+          <Orders data={data} onOpen={(o) => setOrderId(o.id)}
+            filters={filters} setFilters={setFilters} />
         ) : (
           <Reports data={data} />
         )}
-      </Layout.Content>
-      <OrderDetails order={order} onClose={() => setOrder(null)} />
-    </Layout>
+      </main>
+      <OrderDetails order={data.orders.find((o) => o.id === orderId)}
+        onClose={() => setOrderId(null)} />
+    </div>
   );
 }
+
 createRoot(document.getElementById("root")).render(
-  <ConfigProvider
-    locale={fr}
-    theme={{
-      token: {
-        colorPrimary: "#914427",
-        colorText: "#32251e",
-        colorTextSecondary: "#685c53",
-        colorBgLayout: "#f7f5f1",
-        borderRadius: 8,
-        fontFamily: "Arial, sans-serif",
-      },
-      components: {
-        Layout: { siderBg: "#30251f" },
-        Menu: { darkItemBg: "#30251f", darkItemSelectedBg: "#844528" },
-      },
-    }}
-  >
+  <ConfigProvider locale={fr} theme={{
+    token: {
+      colorPrimary: "#994528",
+      colorLink: "#994528",
+      colorText: "#30251e",
+      colorTextSecondary: "#756a62",
+      colorBorder: "#ded8d0",
+      colorBorderSecondary: "#eeeae4",
+      colorBgLayout: "#f8f6f2",
+      controlHeight: 38,
+      borderRadius: 9,
+      fontFamily: '"Segoe UI", Arial, sans-serif',
+    },
+    components: {
+      Table: { headerBg: "#faf9f6", headerColor: "#70665d", rowHoverBg: "#fdf8f3" },
+      Button: { defaultShadow: "none", primaryShadow: "none" },
+      Segmented: { trackBg: "#f6f3ef", itemSelectedColor: "#994528" },
+    },
+  }}>
     <App />
   </ConfigProvider>,
 );

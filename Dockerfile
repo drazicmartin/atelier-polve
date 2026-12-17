@@ -2,7 +2,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY --chown=node:node package*.json ./
 RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; npm ci --include=dev --no-audit --no-fund
-COPY admin.jsx admin.css ./
+COPY admin.jsx admin.css admin-data.mjs ./
 COPY --chown=node:node static static
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 

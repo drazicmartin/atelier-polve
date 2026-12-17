@@ -44,17 +44,23 @@
         </button>
       </div>
       <div id="model">
-        <canvas
-          width="1254"
-          height="1254"
-          tabindex="0"
-          aria-label="Polaire personnalisable"
-        ></canvas>
+        <div class="layers">
+          <canvas
+            class="photo"
+            width="1254"
+            height="1254"
+            tabindex="0"
+            aria-label="Polaire personnalisable"
+          ></canvas>
+        </div>
         <div id="pins"></div>
       </div>
       <aside>
         <i data-icon="hand"></i
         ><span id="hint">Cliquez sur + pour changer la couleur</span>
+        <button data-do="flip" hidden>
+          <i data-icon="turn"></i><span>Voir le dos</span>
+        </button>
       </aside>
     </section>
     <article>

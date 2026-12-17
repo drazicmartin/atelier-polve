@@ -19,12 +19,15 @@ CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,salt TEXT,hash TEXT);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,email TEXT,expires INT);
 CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,owner TEXT,email TEXT,items TEXT,status TEXT,date TEXT,shipping TEXT);
 CREATE TABLE IF NOT EXISTS events(day TEXT,visitor TEXT,page TEXT,action TEXT,seconds REAL,stamp TEXT);
+CREATE TABLE IF NOT EXISTS admin_visitors(visitor TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS days ON events(day);`);
 const sql = (q) => db.prepare(q);
 function clean() {
   sql("DELETE FROM sessions WHERE expires<?").run(Date.now());
   db.exec(
-    "DELETE FROM events WHERE day<date('now','-90 days');DELETE FROM orders WHERE status IN ('Démo','En attente') AND date<date('now','-30 days')",
+    `DELETE FROM events WHERE day<date('now','-90 days');
+     DELETE FROM admin_visitors WHERE visitor NOT IN (SELECT visitor FROM events);
+     DELETE FROM orders WHERE status IN ('Démo','En attente') AND date<date('now','-30 days')`,
   );
 }
 clean();
@@ -94,11 +97,12 @@ app.use(express.json({ limit: "16kb" }), (req, res, next) => {
   )?.email;
   next();
 });
-const limit = (max) =>
+const limit = (max, options) =>
   rateLimit({
     windowMs: 60000,
     limit: max,
     message: { error: "Trop de tentatives, réessayez dans une minute." },
+    ...options,
   });
 const emailOf = (b) =>
   typeof b.email === "string" &&
@@ -211,11 +215,14 @@ app.get("/status/:id", (req, res) =>
       "Payée",
   }),
 );
+const parisDay = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const visitorId = (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
+const markAdmin = sql("INSERT OR IGNORE INTO admin_visitors VALUES (?)");
 app.post("/event", limit(240), (req, res) => {
   const { visitor, page, action, seconds } = req.body;
   if (
-    typeof visitor !== "string" ||
-    !/^[a-f0-9-]{36}$/.test(visitor) ||
+    !visitorId(visitor) ||
     typeof page !== "string" ||
     typeof action !== "string" ||
     action.length > 80 ||
@@ -225,11 +232,10 @@ app.post("/event", limit(240), (req, res) => {
     seconds > 65
   )
     return fail(res);
-  const day = new Date().toLocaleDateString("sv-SE", {
-    timeZone: "Europe/Paris",
-  });
+  if (/(?:^|;\s*)adminVisit=1(?:;|$)/.test(req.headers.cookie || ""))
+    markAdmin.run(visitor);
   sql("insert into events values(?,?,?,?,?,?)").run(
-    day,
+    parisDay(),
     visitor,
     page,
     action,
@@ -238,7 +244,8 @@ app.post("/event", limit(240), (req, res) => {
   );
   res.json({});
 });
-app.post("/stats", limit(10), (req, res) => {
+const adminAttempts = limit(10, { skipSuccessfulRequests: true });
+app.post("/stats", limit(60), adminAttempts, (req, res) => {
   const key = Buffer.from(env.ADMIN_PASSWORD || ""),
     test = Buffer.from(String(req.body.password));
   if (
@@ -247,19 +254,47 @@ app.post("/stats", limit(10), (req, res) => {
     !timingSafeEqual(key, test)
   )
     return fail(res, "Accès refusé ou administration non configurée.", 403);
+  const { visitor, period = 90, includeAdmin = false } = req.body;
+  if (![7, 30, 90].includes(period) || typeof includeAdmin !== "boolean")
+    return fail(res);
+
+  // This non-unique marker classifies future storefront visits, including
+  // after consent is granted. It never authenticates an admin request.
+  res.cookie("adminVisit", "1", {
+    path: "/event",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: url.startsWith("https:"),
+    maxAge: 90 * 86400000,
+  });
+  if (visitorId(visitor)) markAdmin.run(visitor);
+
+  const today = parisDay();
+  const { start } = sql("SELECT date(?, ?) AS start").get(today, `-${period - 1} days`);
+  const scope = `FROM events WHERE day BETWEEN ? AND ?
+    ${includeAdmin ? "" : "AND visitor NOT IN (SELECT visitor FROM admin_visitors)"}`;
+  const report = (query) => sql(query).all(start, today);
   res.json({
-    days: sql(
-      "select day,count(distinct visitor) as visitors,sum(action!='' and action!='Vue') clicks from events group by day order by day desc",
-    ).all(),
-    pages: sql(
-      "select page,sum(action='Vue') views,round(sum(seconds)/max(1,sum(action='Vue')),1) avg from events group by page",
-    ).all(),
-    actions: sql(
-      "select action,count(*) n from events where action not in ('','Vue') group by action order by n desc",
-    ).all(),
-    events: sql(
-      "select stamp,substr(visitor,1,8) visitor,page,action from events where action!='' order by rowid desc limit 500",
-    ).all(),
+    today, start, period, includeAdmin,
+    adminViews: sql(
+      `SELECT count(*) n FROM events WHERE day BETWEEN ? AND ?
+       AND action='Vue' AND visitor IN (SELECT visitor FROM admin_visitors)`,
+    ).get(start, today).n,
+    days: report(
+      `SELECT day, count(DISTINCT visitor) visitors, sum(action NOT IN ('','Vue')) clicks
+       ${scope} GROUP BY day ORDER BY day DESC`,
+    ),
+    pages: report(
+      `SELECT page, sum(action='Vue') views, round(sum(seconds)/max(1,sum(action='Vue')),1) avg
+       ${scope} GROUP BY page ORDER BY views DESC`,
+    ),
+    actions: report(
+      `SELECT action, count(*) n ${scope} AND action NOT IN ('','Vue') GROUP BY action ORDER BY n DESC`,
+    ),
+    events: report(
+      `SELECT stamp, substr(visitor,1,8) visitor, page, action
+       ${scope} AND action!='' ORDER BY rowid DESC LIMIT 500`,
+    ),
     orders: sql("select * from orders order by date desc").all(),
   });
 });

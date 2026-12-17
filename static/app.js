@@ -17,6 +17,7 @@ const icons = {
   bag: "M4 7H20L21 22H3ZM8 9V6A4 4 0 0 1 16 6V9",
   user: "M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21A8 7 0 0 1 20 21",
   reset: "M4 5V11H10M4 11A8 8 0 1 1 6 18",
+  turn: "M6 14C0 12 1 6 12 6C25 6 25 16 12 16H8M11 13L8 16L11 19",
   zoom: "M17 17L22 22M19 11A8 8 0 1 1 3 11A8 8 0 1 1 19 11M7 11H15M11 7V15",
   hand: "M9 13V4A1.5 1.5 0 0 1 12 4V11V9A1.5 1.5 0 0 1 15 9V12V10A1.5 1.5 0 0 1 18 10V13V12A1.5 1.5 0 0 1 21 12V17Q21 23 14 22Q10 22 8 19L4 14Q3 10 6 12L9 15",
 };
@@ -34,11 +35,11 @@ const paths = [
   "M22 13H29V20H22Z",
 ];
 const pos = [
-  [36, 36],
-  [50, 77],
-  [14, 58],
-  [56, 12],
-  [65, 42],
+  [37.4, 36.2],
+  [50, 74],
+  [15.1, 62.4],
+  [57.6, 11.8],
+  [64.5, 41.8],
 ];
 const params = new URLSearchParams(location.search);
 const home = !/^\/polaire\/?$/.test(location.pathname);
@@ -197,6 +198,7 @@ const actions = {
     zone = 0;
     render();
   },
+  flip: () => viewer?.flip(),
   zoom() {
     const expanded = $("section").classList.toggle("expanded");
     $('[data-do="zoom"]').title = expanded ? "Réduire" : "Agrandir";
