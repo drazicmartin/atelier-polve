@@ -1,22 +1,14 @@
 <!doctype html>
 <html lang="fr">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  /><title>Atelier Polvé — Administration</title
-  ><link rel="stylesheet" href="/style.css" />
-  <div class="admin">
-    <a href="/">← Atelier Polvé</a>
-    <h1>Administration</h1>
-    <form>
-      <label
-        >Mot de passe administrateur<input
-          required
-          type="password"
-          autocomplete="current-password" /></label
-      ><button class="cta">Afficher les données</button>
-    </form>
-    <div id="stats"></div>
-  </div>
-  <script type="module" src="/admin.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Administration · Atelier Polvé</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/admin.bundle.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script defer src="/admin.bundle.js"></script>
+  </body>
 </html>

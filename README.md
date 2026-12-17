@@ -6,6 +6,12 @@ Boutique de démonstration monoproduit sous Node 24, Express, SQLite et Stripe C
 
 Avec Node 24, lancer `npm ci`, `npm test`, puis `npm start`. Ouvrir http://localhost:3000. Sans clés Stripe, les commandes sont simulées. Utiliser uniquement des données fictives. Pour Docker local, lancer `docker compose build` puis `docker compose run --rm -p 127.0.0.1:3000:3000 boutique`.
 
+## Administration
+
+Le tableau de bord sur `/admin` utilise React, Ant Design et Recharts. Le code source se trouve dans `admin.jsx` et `admin.css`. La commande `npm start` compile ces fichiers avec esbuild au démarrage. Pour actualiser une instance locale déjà lancée, exécuter `npm run build` puis recharger la page. Docker effectue la compilation pendant la construction de l’image.
+
+La commande Actualiser utilise le mot de passe conservé en mémoire dans l’onglet. Déconnexion ou le rechargement de la page efface cet accès.
+
 ## Déploiement Coolify
 
 1. Dans le dossier extrait, si GitHub CLI est connecté avec les droits de création, exécuter `gh repo create atelier-polve --private --source=. --remote=origin --push`. Si le dossier .git a été omis à l’extraction, utiliser d’abord `git init -b main && git add . && git commit -m "Atelier Polvé"`.

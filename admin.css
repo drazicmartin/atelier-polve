@@ -1,0 +1,131 @@
+body {
+  background: #f7f5f1;
+}
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(ellipse at top, #fffdf9, #eee6da);
+}
+.login .ant-card {
+  width: min(100%, 420px);
+  box-shadow: 0 16px 70px #46230710;
+}
+.login .ant-card-body {
+  padding: clamp(22px, 6vw, 42px);
+}
+.login form {
+  margin: 24px 0 12px;
+}
+.login .ant-btn-link {
+  padding-left: 0;
+}
+.brand {
+  font:
+    32px Georgia,
+    serif;
+  letter-spacing: -0.05em;
+  color: inherit;
+}
+.nav {
+  background: #30251f;
+  color: white;
+  min-height: 100%;
+  padding: 32px 12px;
+  position: sticky;
+  top: 0;
+}
+.nav .brand {
+  margin: 0 auto 24px;
+}
+.nav .ant-btn {
+  color: #eee6db;
+  justify-content: start;
+  padding-left: 28px;
+}
+.nav .ant-btn:hover {
+  color: white !important;
+}
+.nav .ant-menu + .ant-btn {
+  margin-top: auto;
+}
+.ant-layout-content {
+  width: 100%;
+  padding: 32px 4%;
+  max-width: 1450px;
+  margin: 0 auto;
+  min-width: 0;
+}
+.heading {
+  margin-bottom: 24px;
+}
+.heading h1.ant-typography {
+  margin: 0 auto 0 0;
+  font-size: clamp(20px, 3vw, 30px);
+}
+.ant-card h4.ant-typography {
+  margin: 0;
+}
+.ant-card p {
+  margin: 10px 0 20px;
+  color: #74665c;
+}
+.metric {
+  height: 100%;
+}
+.metric .ant-statistic-content {
+  font-size: 30px;
+  font-weight: 600;
+}
+.metric .ant-typography {
+  font-size: 12px;
+}
+.filters,
+.ant-alert {
+  margin-bottom: 18px;
+}
+.filters .ant-input-affix-wrapper {
+  max-width: 440px;
+  flex: 1 1 235px;
+}
+.filters .ant-select {
+  width: 160px;
+}
+.part {
+  padding: 5px;
+}
+.sample {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #0001;
+}
+.ant-table-cell,
+.ant-drawer-body {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ant-layout-content {
+    padding: 18px 10px;
+  }
+  .ant-layout-content .ant-card-body {
+    padding: 12px;
+  }
+  .ant-card .ant-card-head {
+    padding: 0 12px;
+  }
+  .metric .ant-statistic-title {
+    min-height: 44px;
+  }
+  .filters .ant-select {
+    width: 100%;
+  }
+  .ant-pagination .ant-pagination-options {
+    display: none;
+  }
+  .ant-table-wrapper .ant-table.ant-table-middle .ant-table-cell {
+    padding: 10px 5px;
+  }
+}

@@ -16,7 +16,25 @@
       </button>
     </nav>
   </header>
-  <main>
+  <main id="home" hidden>
+    <div>
+      <small>Modèle N° 01</small>
+      <h1>La Polaire <em>à votre façon</em></h1>
+    </div>
+    <div id="showcase">
+      <button data-step="-1" aria-label="Polaire précédente">←</button>
+      <button data-step="1" aria-label="Polaire suivante">→</button>
+    </div>
+    <div>
+      <div id="caption">
+        <span></span><button aria-label="Suspendre le défilement"></button>
+      </div>
+      <a class="cta" id="configure" href="/polaire"
+        >Configurer ma polaire <span>→</span></a
+      >
+    </div>
+  </main>
+  <main id="product" hidden>
     <section>
       <div class="tools">
         <button data-do="reset" title="Réinitialiser les couleurs">
@@ -29,12 +47,14 @@
         <canvas
           width="1254"
           height="1254"
+          tabindex="0"
           aria-label="Polaire personnalisable"
         ></canvas>
         <div id="pins"></div>
       </div>
       <aside>
-        <i data-icon="hand"></i>Cliquez sur une zone pour changer sa couleur
+        <i data-icon="hand"></i
+        ><span id="hint">Cliquez sur + pour changer la couleur</span>
       </aside>
     </section>
     <article>
@@ -50,7 +70,7 @@
         <h3>Zone à personnaliser</h3>
         <div id="parts"></div>
         <h3>Couleur <span id="shade"></span></h3>
-        <div id="colors"></div>
+        <div id="colors" class="swatches"></div>
       </div>
       <div class="line">
         <div class="row">
@@ -91,6 +111,19 @@
     © Atelier Polvé <button data-do="privacy">Confidentialité et cookies</button
     ><a href="/admin">Administration</a>
   </footer>
+  <div id="picker" popover aria-labelledby="zoneName">
+    <div class="row">
+      <b id="zoneName"></b
+      ><button
+        popovertarget="picker"
+        popovertargetaction="hide"
+        aria-label="Fermer"
+      >
+        ×
+      </button>
+    </div>
+    <div class="swatches"></div>
+  </div>
   <dialog>
     <button data-do="close" aria-label="Fermer">×</button>
     <div id="body"></div>

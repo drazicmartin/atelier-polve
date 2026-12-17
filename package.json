@@ -5,7 +5,9 @@
   "main": "server.mjs",
   "scripts": {
     "test": "node --test",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "build": "esbuild admin.jsx --bundle --minify --outfile=static/admin.bundle.js",
+    "prestart": "npm run build"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +17,16 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
-    "stripe": "^23.3.0"
+    "stripe": "^23.3.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@ant-design/icons": "^5.6.1",
+    "antd": "^5.29.3",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-is": "^19.3.1",
+    "recharts": "^3.11.3"
   }
 }

@@ -37,6 +37,8 @@ app.use(
   }),
 );
 app.get("/admin", (req, res) => res.sendFile("admin.html", { root: "static" }));
+app.get("/polaire", (req, res) => res.sendFile("index.html", { root: "static" }));
+app.use("/three", express.static("node_modules/three/build"));
 app.use(express.static("static"));
 const fail = (res, error = "Requête invalide", code = 400) =>
   res.status(code).json({ error });

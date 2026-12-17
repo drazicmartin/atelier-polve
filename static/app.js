@@ -1,3 +1,4 @@
+import { looks, showcase } from "./home.js";
 import {
   sizes,
   parts,
@@ -39,12 +40,43 @@ const pos = [
   [56, 12],
   [65, 42],
 ];
-const initial = [0, 2, 2, 2, 2];
+const params = new URLSearchParams(location.search);
+const home = !/^\/polaire\/?$/.test(location.pathname);
+const initial = looks[Number(params.get("modele"))] || looks[0];
+const picker = $("#picker");
+let viewer;
+$("#home").hidden = !home;
+$("#product").hidden = home;
+if (home) {
+  document.body.classList.add("landing");
+  document.title = "Atelier Polvé — Accueil";
+  showcase();
+}
+function pick(index, x, y) {
+  zone = index;
+  track("Zone " + parts[zone]);
+  render();
+  $("#zoneName").textContent = parts[zone] + " · " + shades[colors[zone]];
+  $("#picker .swatches").innerHTML = $("#colors").innerHTML;
+  picker.showPopover();
+  const { offsetWidth: w, offsetHeight: h } = picker;
+  picker.style.left =
+    Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + "px";
+  picker.style.top =
+    Math.max(
+      6,
+      Math.min(
+        innerHeight - h - 6,
+        y + h + 24 < innerHeight ? y + 22 : y - h - 22,
+      ),
+    ) + "px";
+  $("#picker .active").focus({ preventScroll: true });
+}
 let colors = [...initial],
   zone = 0,
   size = "",
   cart = JSON.parse(localStorage.cart || "[]").filter(valid),
-  page = "La Polaire",
+  page = home ? "Accueil" : "La Polaire",
   start = performance.now(),
   me = {};
 function track(action = "", seconds = 0) {
@@ -74,6 +106,9 @@ window.addEventListener("pagehide", tick);
 track("Vue");
 function render() {
   $("#consent").hidden = !!localStorage.measure;
+  $("#count").textContent = cart.length;
+  localStorage.cart = JSON.stringify(cart);
+  if (home) return;
   $("#pins").innerHTML = parts
     .map(
       (p, i) =>
@@ -99,12 +134,22 @@ function render() {
         `<button data-size="${s}" class="${size === s ? "active" : ""}">${s}</button>`,
     )
     .join("");
-  $("#count").textContent = cart.length;
-  localStorage.cart = JSON.stringify(cart);
-  paint(canvas, colors);
+  if (viewer) viewer.update(colors);
+  else paint(canvas, colors);
 }
 render();
-ready.then(render);
+if (!home)
+  ready.then(async () => {
+    render();
+    try {
+      const { createViewer } = await import("./viewer.js");
+      viewer = createViewer(canvas, pick);
+      render();
+    } catch (error) {
+      console.warn("Aperçu photo", error);
+      $("#hint").textContent = "Vue photo · Cliquez sur + pour personnaliser";
+    }
+  });
 function modal(title, html) {
   view(title);
   $("#error").textContent = "";
@@ -112,7 +157,7 @@ function modal(title, html) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-dialog.onclose = () => view("La Polaire");
+dialog.onclose = () => view(home ? "Accueil" : "La Polaire");
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
@@ -147,22 +192,31 @@ function done(id) {
 const actions = {
   close: () => dialog.close(),
   reset() {
+    viewer?.reset();
     colors = [...initial];
     zone = 0;
     render();
   },
   zoom() {
-    modal(
-      "Votre création",
-      '<canvas width="1254" height="1254"></canvas>' +
-        btn("close", "Continuer la création", "cta"),
+    const expanded = $("section").classList.toggle("expanded");
+    $('[data-do="zoom"]').title = expanded ? "Réduire" : "Agrandir";
+    $('[data-do="zoom"] path').setAttribute(
+      "d",
+      expanded ? "M4 4L20 20M4 20L20 4" : icons.zoom,
     );
-    paint($("dialog canvas"), colors);
+  },
+  configure() {
+    if (home) $("#configure").click();
+    else dialog.close();
+  },
+  home() {
+    location.assign("/");
   },
   menu() {
     modal(
       "Atelier Polvé",
-      btn("close", "Personnaliser ma polaire") +
+      btn("home", "Accueil") +
+        btn("configure", "Personnaliser ma polaire") +
         btn("guide", "Guide des tailles") +
         btn("account", "Mon compte") +
         btn("cart", "Mon panier") +
@@ -226,11 +280,13 @@ const actions = {
             `<p>Total · ${price * cart.length} €</p>` +
             btn("checkout", "Commander", "cta") +
             btn("close", "Continuer mes achats")
-        : "Votre panier est vide." + btn("close", "Créer ma polaire", "cta"),
+        : "Votre panier est vide." +
+            btn("configure", "Créer ma polaire", "cta"),
     );
-    document
-      .querySelectorAll("dialog canvas")
-      .forEach((el, i) => paint(el, cart[i].colors));
+    document.querySelectorAll("dialog canvas").forEach((el, i) => {
+      const item = cart[i];
+      ready.then(() => paint(el, item.colors));
+    });
   },
   async account() {
     me = await api("me");
@@ -313,20 +369,25 @@ document.onclick = async (e) => {
       e.offsetX / canvas.clientWidth,
       e.offsetY / canvas.clientHeight,
     );
-    if (z >= 0) {
-      zone = z;
-      track("Zone " + parts[z]);
-      render();
-    }
+    if (z >= 0) pick(z, e.clientX, e.clientY);
     return;
   }
   const b = e.target.closest("button,summary");
   if (!b) return;
   const d = b.dataset;
+  if (d.zone && b.closest("#pins")) {
+    const rect = b.getBoundingClientRect();
+    return pick(
+      +d.zone,
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+  }
   if (d.zone) {
     zone = +d.zone;
     track("Zone " + parts[zone]);
   } else if (d.color) {
+    picker.hidePopover();
     colors[zone] = +d.color;
     track(parts[zone] + " · " + shades[d.color]);
   } else if (d.size) {
@@ -349,7 +410,16 @@ document.onclick = async (e) => {
   }
   render();
 };
-const params = new URLSearchParams(location.search);
+document.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    !dialog.open &&
+    !picker.matches(":popover-open") &&
+    $("section.expanded")
+  )
+    actions.zoom();
+});
+window.addEventListener("resize", () => picker.hidePopover());
 if (params.has("cancel")) actions.cart();
 if (params.has("order")) {
   const id = params.get("order");
