@@ -9,7 +9,7 @@ import {
   description,
   valid,
 } from "./product.mjs";
-import { ready, zoneAt, paint } from "./render.js";
+import { ready, zoneAt, paint, swatch } from "./render.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   canvas = $("#model canvas.photo");
@@ -139,7 +139,7 @@ function render() {
   $("#colors").innerHTML = readOnly ? "" : available
     .map(
       (i) =>
-        `<button data-color="${i}" aria-pressed="${colors[zone] === i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
+        `<button data-color="${i}" aria-pressed="${colors[zone] === i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]};background-image:var(--swatch-${i})" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
     )
     .join("");
   $("#shade").textContent = shades[colors[zone]];
@@ -156,6 +156,9 @@ render();
 if (!home)
   ready.then(async () => {
     render();
+    if (!readOnly)
+      for (const id of available)
+        document.body.style.setProperty(`--swatch-${id}`, `url("${swatch(id)}")`);
     try {
       const { createViewer } = await import("./viewer.js");
       viewer = createViewer(canvas, pick);

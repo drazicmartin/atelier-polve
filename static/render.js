@@ -4,16 +4,21 @@ export const N = 1254,
   map = new Uint8Array(N * N),
   light = new Uint8Array(N * N);
 let base;
+const seams = [];
+const neighbors = [-N, -1, 1, N];
 // Dye response to the shadows and highlights in the looped pile. The two
 // original fabrics are calibrated from the chest and lower front respectively.
 export const dyes = palette.map((hex, i) => {
   if (i === 0) return [[234, 219, 205], [0.35, 0.44, 0.55], [0.28, 0.43, 0.52]];
   if (i === 2) return [[114, 43, 10], [1, 0.54, 0.16], [1, 0.81, 0.41]];
   const rgb = hex.slice(1).match(/../g).map((h) => parseInt(h, 16));
+  // Pale pile has little highlight headroom. Compress both sides of the
+  // response together so the curls retain detail without grey pits.
+  const pale = Math.max(0, (Math.min(...rgb) - 155) / 55);
   return [
     rgb,
-    rgb.map((c) => Math.min(0.9, c * 0.011)),
-    rgb.map((c) => Math.min(0.82, (270 - c) * 0.008)),
+    rgb.map((c) => Math.min(0.9 - 0.46 * pale, c * 0.011)),
+    rgb.map((c) => Math.min(0.82 - 0.5 * pale, (270 - c) * 0.008)),
   ];
 });
 
@@ -42,8 +47,74 @@ function balanceChest() {
       const i = y * N + x;
       if (map[i] !== 1) continue;
       const mean = area(sums, i) / area(counts, i);
-      light[i] = Math.max(0, Math.min(255, 116 + 0.9 * (light[i] - mean) + 0.22 * (mean - 116)));
+      // Work in the original green channel until after local correction.
+      // Compress deep folds gradually instead of clipping the pile flat.
+      const detail = 2 * (light[i] - mean);
+      const nap = detail < 0 ? detail / (1 - detail / 115) : detail * 1.12;
+      light[i] = Math.max(0, Math.min(255, 117 + nap + 0.45 * (mean - 219)));
     }
+  }
+}
+// Trace the gaps between the cuffs and torso, and the narrow strip of
+// chest between the pocket and right sleeve in the 1254px reference.
+function panel(x, y, r, b) {
+  if (y >= 690) {
+    const gap = (y - 700) * 0.13;
+    if (x < 301 - gap || x > 943 + gap) return 2;
+    if (y > 738 || (y > 728 && (x < 307 || x > 940))) return 1;
+    return y > 721 && r - b > 0.38 * r ? 1 : 0;
+  }
+  if (y < 132) return 3;
+  if (y > 301 && (x < 205 || x > 1042)) return 2;
+  if (y > 325 && (x < 225 || x > 1022)) return 2;
+  if (y > 460 && (x < 290 || x > 955)) return 2;
+  if (r - b < 0.38 * r && r >= 125) return 0;
+  if (y < 253 && x > 434 && x < 815) return 3;
+  if (y > 335 && y < 630 && x > 690 && x < 946 - Math.max(0, y - 410) * 0.1)
+    return 4;
+  if (y > 298 && (x < 320 || x > 934)) return 2;
+  return 0;
+}
+
+// A stray dark loop in the light cloth can resemble the other fabric.
+// Remove small islands without straightening the natural sewn edge.
+function cleanPanels() {
+  const mask = map.slice();
+  const votes = new Uint8Array(6);
+  for (let y = 132; y <= 742; y++) {
+    for (let x = 200; x < 1050; x++) {
+      const i = y * N + x, id = mask[i];
+      if (!id || (mask[i-1] === id && mask[i+1] === id &&
+          mask[i-N] === id && mask[i+N] === id)) continue;
+      votes.fill(0);
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          votes[mask[i + dy * N + dx]]++;
+      for (let z = 1; z <= 5; z++)
+        if (votes[z] >= 17) map[i] = z;
+    }
+  }
+}
+
+// Only mix pixels along a shared fabric edge. The background and metal
+// hardware never contribute to the colour, and picking stays unambiguous.
+function prepareSeams() {
+  const original = light.slice();
+  for (let i = N; i < map.length - N; i++) {
+    const id = map[i];
+    if (!id || (map[i-1] === id && map[i+1] === id &&
+        map[i-N] === id && map[i+N] === id)) continue;
+    let total = 0, count = 0, shared = false;
+    for (const d of neighbors) {
+      if (map[i+d] === id) {
+        total += original[i+d];
+        count++;
+      } else if (map[i+d]) shared = true;
+    }
+    // At the boundary the source photo contains a mixture of two dyes.
+    // Recover the lighting from the interior of this panel instead.
+    if (count) light[i] = 0.8 * total / count + 0.2 * original[i];
+    if (shared) seams.push(i);
   }
 }
 image.src = "/polaire.png";
@@ -64,7 +135,7 @@ export const ready = image.decode().then(() => {
       b >= 244 &&
       r - b < 9 &&
       (x < 460 || x > 790 || y < 145 || y > 1200) &&
-      (y < 250 || x < 310 || x > 932 || y > 1200)
+      (y < 250 || x < 310 || x > 950 || y > 1200 || (y > 699 && x > 942))
     ) {
       base.data[j + 3] = 0;
       continue;
@@ -77,23 +148,21 @@ export const ready = image.decode().then(() => {
       (x >= 746 && x <= 911 && Math.abs(y - 403 - (x - 746) * 0.029) < 5) ||
       (x >= 710 && x < 755 && Math.abs(y - (x < 725 ? 406 : 402)) < 7)
     ) continue;
-    let zone = 0;
-    if (r - b > 64 || r < 125) {
-      if (y < 260) zone = 3;
-      else if (x > 690 && x < 940 && y > 335 && y < 630 && (x < 931 || y < 482))
-        zone = 4;
-      else if (
-        y > 719 &&
-        x > 300 - (y - 720) * 0.075 &&
-        x < 946 + (y - 720) * 0.077
-      )
-        zone = 1;
-      else zone = 2;
+    const zone = panel(x, y, r, b);
+    // Remove the white studio backdrop from partially covered outer fibres.
+    if (zone && b > 80 && (y < 132 || y > 738 || x < 205 || x > 1042 ||
+        (y > 695 && (x < 302 || x > 943)))) {
+      base.data[j + 3] = 255 * Math.max(0, (244 - b) / 164);
+      if (!base.data[j + 3]) continue;
     }
     map[i] = zone + 1;
-    light[i] = Math.max(0, Math.min(255, 116 + (zone ? r - 114 : (g - 219) * 2.3)));
+  }
+  cleanPanels();
+  for (let i = 0; i < map.length; i++) {
+    if (map[i]) light[i] = map[i] === 1 ? base.data[4 * i + 1] : Math.min(255, base.data[4 * i] + 2);
   }
   balanceChest();
+  prepareSeams();
 });
 export function zoneAt(x, y) {
   const i = Math.floor(y * N) * N + Math.floor(x * N);
@@ -101,16 +170,52 @@ export function zoneAt(x, y) {
   // Hardware belongs to the panel it is stitched to.
   return x * N >= 710 ? 4 : y * N < 242 ? 3 : 0;
 }
+function tintPixel(data, offset, dye, delta) {
+  const slope = dye[delta < 0 ? 1 : 2];
+  for (let k = 0; k < 3; k++)
+    data[offset + k] = dye[0][k] + delta * slope[k];
+}
+
+// Sample the same patch of pile for every picker button, including pale dyes.
+export function swatch(color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  const tile = ctx.createImageData(96, 96);
+  for (let y = 0; y < 96; y++) {
+    for (let x = 0; x < 96; x++) {
+      const offset = (y * 96 + x) * 4;
+      tintPixel(tile.data, offset, dyes[color], light[(930 + y) * N + 570 + x] - 116);
+      tile.data[offset + 3] = 255;
+    }
+  }
+  ctx.putImageData(tile, 0, 0);
+  return canvas.toDataURL();
+}
+
 export function paint(canvas, colors) {
   if (!base) return;
   const out = new ImageData(new Uint8ClampedArray(base.data), N, N);
   for (let i = 0; i < map.length; i++) {
     const z = map[i] - 1;
     if (z < 0 || colors[z] === (z ? 2 : 0)) continue;
-    const dye = dyes[colors[z]], delta = light[i] - 116;
-    const slope = dye[delta < 0 ? 1 : 2];
-    for (let k = 0; k < 3; k++)
-      out.data[i * 4 + k] = dye[0][k] + delta * slope[k];
+    tintPixel(out.data, i * 4, dyes[colors[z]], light[i] - 116);
   }
+  const blended = new Uint8ClampedArray(seams.length * 3);
+  let cursor = 0;
+  for (const i of seams) {
+    const j = i * 4;
+    for (let k = 0; k < 3; k++) {
+      const current = out.data[j + k];
+      let sum = 0;
+      for (const d of neighbors)
+        if (map[i+d] && map[i+d] !== map[i])
+          sum += out.data[j + d * 4 + k] - current;
+      blended[cursor++] = current + sum * 0.16;
+    }
+  }
+  cursor = 0;
+  for (const i of seams)
+    for (let k = 0; k < 3; k++) out.data[i * 4 + k] = blended[cursor++];
   canvas.getContext("2d").putImageData(out, 0, 0);
 }

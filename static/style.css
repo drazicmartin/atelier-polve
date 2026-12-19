@@ -306,16 +306,7 @@ input {
   aspect-ratio: 1;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px #0001;
-  position: relative;
-}
-.swatches button:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url(/polaire.png) 49% 84%/650%;
-  mix-blend-mode: luminosity;
-  opacity: 0.34;
-  border-radius: 100%;
+  background-size: cover;
 }
 .swatches button.active,
 .swatches button:hover {
@@ -515,9 +506,6 @@ th {
 }
 dialog:has(#body > canvas) {
   width: min(96vw, 95vh, 1100px);
-}
-.swatches button:first-child:after {
-  opacity: 0.09;
 }
 
 [hidden] {
