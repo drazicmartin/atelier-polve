@@ -12,7 +12,7 @@ import {
 import { ready, zoneAt, paint } from "./render.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
-  canvas = $("canvas");
+  canvas = $("#model canvas.photo");
 const icons = {
   menu: "M2 8H22M2 16H22",
   bag: "M4 7H20L21 22H3ZM8 9V6A4 4 0 0 1 16 6V9",
@@ -48,6 +48,7 @@ const embedded = !home && window.parent !== window && params.has("atelier");
 const readOnly = embedded && params.has("lecture");
 const initial = embedded ? params.get("atelier").split(",").map(Number) : standard;
 if (embedded) {
+  $("#pins").hidden = readOnly;
   $("footer").hidden = true;
   $("header").hidden = true;
   $('[data-do="add"]').hidden = true;
@@ -159,7 +160,7 @@ if (!home)
       render();
     } catch (error) {
       console.warn("Aperçu photo", error);
-      $("#hint").textContent = "Vue photo · Cliquez sur + pour personnaliser";
+      $("#hint").textContent = readOnly ? "Vue de face" : "Vue photo · Cliquez sur + pour personnaliser";
     }
   });
 function modal(title, html) {

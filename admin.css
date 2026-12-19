@@ -521,8 +521,10 @@ small {
 .order-id .fleece {
   flex: 0 0 44px;
   width: 44px;
+  height: auto;
+  align-self: center;
   border-radius: 10px;
-  padding: 4px;
+  padding: 2px;
   background: #f7f5f0;
 }
 .order-id .compact-client {
@@ -566,11 +568,16 @@ small {
 .composition {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 1.4fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(140px, 1fr);
+  margin-bottom: 14px;
   gap: 16px;
 }
-.composition svg {
+.composition .fleece {
+  display: block;
   width: 100%;
+  height: auto;
+  margin: auto;
+  filter: drop-shadow(1px 5px 5px #41220818);
 }
 .part {
   display: flex;
@@ -581,12 +588,6 @@ small {
 .part span {
   color: var(--muted);
   flex: 0 0 44%;
-}
-.part i {
-  flex: 0 0 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1px solid #0001;
 }
 .print-heading {
   display: none;
@@ -775,7 +776,7 @@ small {
   }
 }
 @media (max-width: 380px) {
-  .order-id .fleece, .metric-icon {
+  .metric-icon {
     display: none;
   }
   .metric {
@@ -787,8 +788,8 @@ small {
   .composition {
     display: block;
   }
-  .composition svg {
-    max-height: 120px;
+  .composition .fleece {
+    max-width: 220px;
   }
   .audience .line, .panel-head {
     flex-wrap: wrap;
@@ -819,7 +820,14 @@ small {
   .garment {
     break-inside: avoid;
   }
-  .composition svg {
-    max-height: 160px;
+  .composition {
+    display: grid;
+    grid-template-columns: 80mm 1fr;
+    gap: 8mm;
+    margin: 0;
+  }
+  .composition .fleece {
+    max-width: none;
+    filter: none;
   }
 }

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Alert, Popconfirm, Button, ConfigProvider, Drawer, Empty, Grid, Input, Segmented,
@@ -16,7 +16,7 @@ import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis,
   Tooltip as ChartTooltip, CartesianGrid,
 } from "recharts";
-import { parts, shades, palette, sizes } from "./static/product.mjs";
+import { parts, shades, sizes } from "./static/product.mjs";
 import {
   chartDays, date, dayLabel, filterOrders, normalize, ordersCsv, parseOrder,
 } from "./admin-data.mjs";
@@ -109,19 +109,46 @@ function Status({ value }) {
   return <span className="status" data-state={value}>{value}</span>;
 }
 
-function Fleece({ colors }) {
-  const [top, bottom, sleeves, collar, pocket] = colors.map((id) => palette[id]);
-  return (
-    <svg className="fleece" viewBox="0 0 48 48" aria-hidden="true"
-      stroke="#442e2544" strokeWidth=".8" strokeLinejoin="round">
-      <path d="M14 9 6 14 1 39l8 1 5-18m20-13 8 5 5 25-8 1-5-18" fill={sleeves} />
-      <path d="M13 10 20 7h8l7 3v17H13Z" fill={top} />
-      <path d="M13 27h22v15H13z" fill={bottom} />
-      <path d="M18 8V3q6-1 12 0v5l-6 2Z" fill={collar} />
-      <path d="M26 16h7v8h-7z" fill={pocket} />
-      <path d="M24 9v13m2-4h7" fill="none" stroke="#38271ec9" />
-    </svg>
-  );
+// Capture the editor's resting front view without its interactive controls.
+// Reuse the same source for repeated designs without keeping every order in memory.
+const captures = new Map();
+async function captureFront(colors) {
+  const { ready, paint, N } = await import("./static/render.js");
+  await ready;
+  const key = colors.join(",");
+  if (!captures.has(key)) {
+    const photo = document.createElement("canvas");
+    photo.width = photo.height = N;
+    paint(photo, colors);
+    if (captures.size >= 4) captures.delete(captures.keys().next().value);
+    captures.set(key, photo);
+  }
+  return captures.get(key);
+}
+
+function Fleece({ colors, full = false, onReady }) {
+  const canvas = useRef(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    captureFront(colors).then((photo) => {
+      if (!active) return;
+      const target = canvas.current;
+      target.width = target.height = full ? photo.width : 144;
+      const ctx = target.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(photo, 0, 0, target.width, target.height);
+      onReady?.(colors);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [colors, full, onReady]);
+
+  if (failed) return <span role="alert">Aperçu indisponible</span>;
+  return <canvas ref={canvas} className="fleece" width="144" height="144"
+    role="img" aria-label="Polaire · vue de face" />;
 }
 
 function OrderDetails({ order, onClose, onUpdate }) {
@@ -129,6 +156,11 @@ function OrderDetails({ order, onClose, onUpdate }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const frame = useRef(null);
+  const [rendered, setRendered] = useState(() => new Set());
+  const markReady = React.useCallback((colors) => {
+    setRendered((previous) => new Set(previous).add(colors));
+  }, []);
+  const printable = order?.items.every(({ colors }) => rendered.has(colors));
   const cancelled = order?.status === "Annulée";
   function closeEditor() {
     setEditor(null);
@@ -167,7 +199,7 @@ function OrderDetails({ order, onClose, onUpdate }) {
     <Drawer title="Détail de la commande" width="min(100vw, 520px)"
       rootClassName="order-drawer" open={!!order} onClose={saving ? undefined : onClose}
       footer={<Button block type="primary" icon={<PrinterOutlined />}
-        onClick={() => window.print()}>Imprimer la fiche atelier</Button>}>
+        disabled={!printable || saving} onClick={() => window.print()}>Imprimer la fiche atelier</Button>}>
       {order && (
         <div className="sheet">
           <h2 className="print-heading">Atelier Polvé · Fiche atelier</h2>
@@ -196,12 +228,11 @@ function OrderDetails({ order, onClose, onUpdate }) {
                 <strong>Polaire {i + 1}</strong><b>Taille {item.size}</b>
               </div>
               <div className="composition">
-                <Fleece colors={item.colors} />
+                <Fleece colors={item.colors} full onReady={markReady} />
                 <div>
                   {parts.map((part, k) => (
                     <div className="part" key={part}>
                       <span>{part}</span>
-                      <i style={{ background: palette[item.colors[k]] }} />
                       {shades[item.colors[k]]}
                     </div>
                   ))}
