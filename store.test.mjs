@@ -3,6 +3,19 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
+import { available, shades, palette, valid } from "./static/product.mjs";
+
+test("Les douze coloris du sélecteur fournisseur sont disponibles sur chaque zone", () => {
+  assert.deepEqual(available.map((id) => shades[id]), [
+    "Blanc cassé", "Beige", "Rose", "Camel", "Canard", "Lie de vin",
+    "Rouge", "Marron", "Marine", "Noir", "Eucalyptus", "Vert forêt",
+  ]);
+  for (const id of available) {
+    assert.match(palette[id], /^#[a-f0-9]{6}$/);
+    assert.ok(valid({ size: "M", colors: Array(5).fill(id) }));
+  }
+});
+
 test("Parcours invité, compte, contrôle du panier et statistiques", async (t) => {
   const password = randomUUID(),
     email = "demo@example.com";
@@ -33,7 +46,7 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
       await wait(100);
     }
   }
-  const items = [{ size: "L", colors: [8, 8, 8, 8, 8] }];
+  const items = [{ size: "L", colors: [9, 8, 12, 17, 18] }];
   assert.equal((await call("checkout", { email,
     items: [{ size: "L", colors: [0, 1, 2, 3, 4] }] })).status, 400);
   assert.equal(
@@ -100,7 +113,7 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
   await t.test("Modification et annulation depuis l’atelier", async () => {
     const order = stats.orders[0];
     const path = "admin/orders/" + order.id;
-    const item = { ...items[0], size: "XL" };
+    const item = { size: "XL", colors: [11, 13, 14, 6, 16] };
     const edit = { password, previous: items, status: order.status, action: "edit", index: 0, item };
     assert.equal((await call(path, { ...edit, password: "wrong" })).status, 403);
     assert.equal((await call(path, { ...edit, item: { ...item, colors: [0,8,8,8,8] } })).status, 400);

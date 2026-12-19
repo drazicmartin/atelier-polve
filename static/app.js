@@ -1,4 +1,4 @@
-import { standard, showcase } from "./home.js";
+import { looks, showcase } from "./home.js";
 import {
   sizes,
   parts,
@@ -46,7 +46,9 @@ const params = new URLSearchParams(location.search);
 const home = !/^\/polaire\/?$/.test(location.pathname);
 const embedded = !home && window.parent !== window && params.has("atelier");
 const readOnly = embedded && params.has("lecture");
-const initial = embedded ? params.get("atelier").split(",").map(Number) : standard;
+const initial = embedded
+  ? params.get("atelier").split(",").map(Number)
+  : looks[Number(params.get("modele"))] || looks[0];
 if (embedded) {
   $("#pins").hidden = readOnly;
   $("footer").hidden = true;
@@ -83,7 +85,7 @@ function pick(index, x, y) {
         y + h + 24 < innerHeight ? y + 22 : y - h - 22,
       ),
     ) + "px";
-  $("#picker button[data-color]").focus({ preventScroll: true });
+  ($("#picker .active") || $("#picker button[data-color]")).focus({ preventScroll: true });
 }
 let colors = [...initial],
   zone = 0,
@@ -137,7 +139,7 @@ function render() {
   $("#colors").innerHTML = readOnly ? "" : available
     .map(
       (i) =>
-        `<button data-color="${i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
+        `<button data-color="${i}" aria-pressed="${colors[zone] === i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
     )
     .join("");
   $("#shade").textContent = shades[colors[zone]];
