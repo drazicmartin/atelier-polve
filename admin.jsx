@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Alert, Button, ConfigProvider, Drawer, Empty, Grid, Input, Segmented,
+  Alert, Popconfirm, Button, ConfigProvider, Drawer, Empty, Grid, Input, Segmented,
   Select, Switch, Table, Tabs, Tooltip, Typography,
 } from "antd";
 import fr from "antd/locale/fr_FR";
@@ -28,7 +28,7 @@ const sections = [
   { key: "orders", label: "Commandes", icon: <ShoppingOutlined /> },
   { key: "stats", label: "Audience", icon: <BarChartOutlined /> },
 ];
-const states = ["Payée", "En attente", "Démo"];
+const states = ["Payée", "En attente", "Démo", "Annulée"];
 const periods = [7, 30, 90].map((value) => ({ value, label: value + " derniers jours" }));
 const allDates = [{ value: 0, label: "Toutes les dates" }, ...periods];
 const number = (n) => n.toLocaleString("fr-FR");
@@ -124,7 +124,34 @@ function Fleece({ colors }) {
   );
 }
 
-function OrderDetails({ order, onClose }) {
+function OrderDetails({ order, onClose, onUpdate }) {
+  const [editor, setEditor] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const frame = useRef(null);
+  const cancelled = order?.status === "Annulée";
+  function closeEditor() {
+    setEditor(null);
+    setError("");
+  }
+  async function submit(action) {
+    setSaving(true);
+    setError("");
+    try {
+      const change = { action };
+      if (action === "edit") {
+        change.index = editor.index;
+        change.item = frame.current.contentWindow.getDesign?.();
+        if (!change.item) throw Error("Chargement de la polaire en cours.");
+      }
+      await onUpdate(order, change);
+      closeEditor();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
   const shipping = order?.shipping;
   const address = shipping?.address;
   const delivery = [
@@ -138,7 +165,7 @@ function OrderDetails({ order, onClose }) {
   ].filter(Boolean).join("\n");
   return (
     <Drawer title="Détail de la commande" width="min(100vw, 520px)"
-      rootClassName="order-drawer" open={!!order} onClose={onClose}
+      rootClassName="order-drawer" open={!!order} onClose={saving ? undefined : onClose}
       footer={<Button block type="primary" icon={<PrinterOutlined />}
         onClick={() => window.print()}>Imprimer la fiche atelier</Button>}>
       {order && (
@@ -146,6 +173,15 @@ function OrderDetails({ order, onClose }) {
           <h2 className="print-heading">Atelier Polvé · Fiche atelier</h2>
           <div className="line"><Status value={order.status} /> {date(order.date)}</div>
           <Typography.Text copyable>{order.id}</Typography.Text>
+          {!cancelled && <Popconfirm title="Annuler toute la commande ?"
+            description={order.status === "Payée"
+              ? "Aucun remboursement automatique. Effectuez-le séparément dans Stripe."
+              : "Cette action est définitive."}
+            okText="Confirmer l’annulation" cancelText="Retour"
+            okButtonProps={{ danger: true }} onConfirm={() => submit("cancel")}>
+            <Button className="no-print" danger loading={saving}>Annuler la commande</Button>
+          </Popconfirm>}
+          {error && !editor && <Alert type="error" message={error} />}
           <div className="delivery">
             <h2>Client et livraison</h2>
             <Typography.Text copyable>{order.email}</Typography.Text>
@@ -171,9 +207,29 @@ function OrderDetails({ order, onClose }) {
                   ))}
                 </div>
               </div>
+              <div className="line no-print">
+                <Button onClick={() => setEditor({ index: i, edit: false })}>Voir dans l’éditeur</Button>
+                {!cancelled && <Button onClick={() => setEditor({ index: i, edit: true })}>Modifier</Button>}
+              </div>
             </article>
           ))}
         </div>
+      )}
+      {editor && order && (
+        <Drawer open width="100vw" title={`Polaire ${editor.index + 1} · ${editor.edit ? "Modification" : "Aperçu"}`}
+          styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
+          onClose={saving ? undefined : closeEditor}
+          footer={<div className="line">
+            <Button disabled={saving} onClick={closeEditor}>{editor.edit ? "Annuler" : "Retour"}</Button>
+            {editor.edit && <Button type="primary" loading={saving}
+              onClick={() => submit("edit")}>Enregistrer</Button>}
+          </div>}>
+          {error && <Alert type="error" message={error} />}
+          <iframe title="Éditeur de polaire" ref={frame} style={{ border: 0, flex: 1, width: "100%" }}
+            src={"/polaire?atelier=" + order.items[editor.index].colors.join(",") +
+              "&taille=" + encodeURIComponent(order.items[editor.index].size) +
+              (editor.edit ? "" : "&lecture=1")} />
+        </Drawer>
       )}
     </Drawer>
   );
@@ -436,7 +492,7 @@ function OrderBreakdown({ orders, onSelect }) {
       {states.map((state, i) => (
         <button key={state} className="state-row" data-state={state}
           onClick={() => onSelect(state)}>
-          {["Payées", "En attente", "Démo"][i]}
+          {["Payées", "En attente", "Démo", "Annulées"][i]}
           <b>{number(counts[i])}</b> <RightOutlined className="chevron" />
         </button>
       ))}
@@ -596,6 +652,21 @@ function App() {
   }
   if (!data) return <Login onLogin={load} busy={busy} error={error} />;
 
+  async function updateOrder(order, change) {
+    const response = await fetch("/admin/orders/" + encodeURIComponent(order.id), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: credential.current, previous: order.items,
+        status: order.status, ...change }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    const updated = parseOrder(result);
+    setData((current) => current && ({ ...current,
+      orders: current.orders.map((o) => o.id === updated.id ? updated : o),
+    }));
+  }
+
   function navigate(key) {
     setSection(key);
     setOpen(false);
@@ -630,7 +701,7 @@ function App() {
           <Reports data={data} />
         )}
       </main>
-      <OrderDetails order={data.orders.find((o) => o.id === orderId)}
+      <OrderDetails key={orderId} onUpdate={updateOrder} order={data.orders.find((o) => o.id === orderId)}
         onClose={() => setOrderId(null)} />
     </div>
   );

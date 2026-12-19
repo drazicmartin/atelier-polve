@@ -18,6 +18,7 @@ db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,salt TEXT,hash TEXT);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,email TEXT,expires INT);
 CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,owner TEXT,email TEXT,items TEXT,status TEXT,date TEXT,shipping TEXT);
+CREATE TABLE IF NOT EXISTS checkouts(orderId TEXT PRIMARY KEY, sessionId TEXT);
 CREATE TABLE IF NOT EXISTS events(day TEXT,visitor TEXT,page TEXT,action TEXT,seconds REAL,stamp TEXT);
 CREATE TABLE IF NOT EXISTS admin_visitors(visitor TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS days ON events(day);`);
@@ -27,7 +28,8 @@ function clean() {
   db.exec(
     `DELETE FROM events WHERE day<date('now','-90 days');
      DELETE FROM admin_visitors WHERE visitor NOT IN (SELECT visitor FROM events);
-     DELETE FROM orders WHERE status IN ('Démo','En attente') AND date<date('now','-30 days')`,
+     DELETE FROM orders WHERE status IN ('Démo','En attente') AND date<date('now','-30 days');
+     DELETE FROM checkouts WHERE orderId NOT IN (SELECT id FROM orders WHERE status='En attente')`,
   );
 }
 clean();
@@ -171,7 +173,7 @@ app.post("/checkout", limit(15), async (req, res) => {
     !Array.isArray(items) ||
     !items.length ||
     items.length > 12 ||
-    !items.every(valid)
+    !items.every((item) => valid(item))
   )
     return fail(
       res,
@@ -206,6 +208,7 @@ app.post("/checkout", limit(15), async (req, res) => {
       },
     })),
   });
+  sql("INSERT INTO checkouts VALUES (?, ?)").run(id, session.id);
   res.json({ url: session.url });
 });
 app.get("/status/:id", (req, res) =>
@@ -244,8 +247,11 @@ app.post("/event", limit(240), (req, res) => {
   );
   res.json({});
 });
-const adminAttempts = limit(10, { skipSuccessfulRequests: true });
-app.post("/stats", limit(60), adminAttempts, (req, res) => {
+const adminAttempts = limit(10, {
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 403,
+});
+function requireAdmin(req, res, next) {
   const key = Buffer.from(env.ADMIN_PASSWORD || ""),
     test = Buffer.from(String(req.body.password));
   if (
@@ -254,6 +260,40 @@ app.post("/stats", limit(60), adminAttempts, (req, res) => {
     !timingSafeEqual(key, test)
   )
     return fail(res, "Accès refusé ou administration non configurée.", 403);
+  next();
+}
+const adminAccess = [limit(60), adminAttempts, requireAdmin];
+app.post("/admin/orders/:id", adminAccess, async (req, res) => {
+  const { action, status, previous, index, item } = req.body;
+  const { id } = req.params;
+  const order = sql("SELECT * FROM orders WHERE id=?").get(id);
+  const conflict = () => fail(res, "Commande modifiée. Actualisez la liste.", 409);
+  if (!order) return fail(res, "Commande introuvable.", 404);
+  if (order.status === "Annulée" || order.status !== status ||
+      order.items !== JSON.stringify(previous)) return conflict();
+
+  const items = JSON.parse(order.items);
+  if (action === "edit") {
+    if (!Number.isInteger(index) || !items[index] || !valid(item, items[index]))
+      return fail(res, "Taille ou tissu indisponible.");
+    items[index] = { size: item.size, colors: item.colors };
+    sql("UPDATE orders SET items=? WHERE id=?").run(JSON.stringify(items), id);
+  } else if (action === "cancel") {
+    if (status === "En attente") {
+      // Prevent a live payment link from accepting money after cancellation.
+      const checkout = sql("SELECT sessionId FROM checkouts WHERE orderId=?").get(id);
+      if (!stripe || !checkout)
+        return fail(res, "Session de paiement à vérifier dans Stripe.", 409);
+      const session = await stripe.checkout.sessions.retrieve(checkout.sessionId);
+      if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
+      else if (session.status !== "expired") return conflict();
+    }
+    if (!sql("UPDATE orders SET status='Annulée' WHERE id=? AND status=? AND items=?")
+      .run(id, status, order.items).changes) return conflict();
+  } else return fail(res);
+  res.json(sql("SELECT * FROM orders WHERE id=?").get(id));
+});
+app.post("/stats", adminAccess, (req, res) => {
   const { visitor, period = 90, includeAdmin = false } = req.body;
   if (![7, 30, 90].includes(period) || typeof includeAdmin !== "boolean")
     return fail(res);

@@ -389,6 +389,14 @@ small {
   --tone: #fcf2d9;
   --txt: #83550b;
 }
+[data-state="Annulée"] {
+  --dot: #b94943;
+  --tone: #fceae8;
+  --txt: #932a24;
+}
+@media print {
+  .no-print { display: none !important; }
+}
 [data-state="Démo"] {
   --dot: #97a6be;
   --tone: #edf1f7;

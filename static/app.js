@@ -1,9 +1,10 @@
-import { looks, showcase } from "./home.js";
+import { standard, showcase } from "./home.js";
 import {
   sizes,
   parts,
   shades,
   palette,
+  available,
   price,
   description,
   valid,
@@ -43,7 +44,16 @@ const pos = [
 ];
 const params = new URLSearchParams(location.search);
 const home = !/^\/polaire\/?$/.test(location.pathname);
-const initial = looks[Number(params.get("modele"))] || looks[0];
+const embedded = !home && window.parent !== window && params.has("atelier");
+const readOnly = embedded && params.has("lecture");
+const initial = embedded ? params.get("atelier").split(",").map(Number) : standard;
+if (embedded) {
+  $("footer").hidden = true;
+  $("header").hidden = true;
+  $('[data-do="add"]').hidden = true;
+  $("#product article p").textContent = "Composition de la commande";
+  window.getDesign = () => ({ size, colors: [...colors] });
+}
 const picker = $("#picker");
 let viewer;
 $("#home").hidden = !home;
@@ -54,6 +64,7 @@ if (home) {
   showcase();
 }
 function pick(index, x, y) {
+  if (readOnly) return;
   zone = index;
   track("Zone " + parts[zone]);
   render();
@@ -71,17 +82,17 @@ function pick(index, x, y) {
         y + h + 24 < innerHeight ? y + 22 : y - h - 22,
       ),
     ) + "px";
-  $("#picker .active").focus({ preventScroll: true });
+  $("#picker button[data-color]").focus({ preventScroll: true });
 }
 let colors = [...initial],
   zone = 0,
-  size = "",
-  cart = JSON.parse(localStorage.cart || "[]").filter(valid),
+  size = embedded ? params.get("taille") : "",
+  cart = embedded ? [] : JSON.parse(localStorage.cart || "[]").filter((item) => valid(item)),
   page = home ? "Accueil" : "La Polaire",
   start = performance.now(),
   me = {};
 function track(action = "", seconds = 0) {
-  if (localStorage.measure !== "yes") return;
+  if (embedded || localStorage.measure !== "yes") return;
   const visitor =
     localStorage.visitor || (localStorage.visitor = crypto.randomUUID());
   fetch("/event", {
@@ -106,9 +117,9 @@ document.addEventListener("visibilitychange", tick);
 window.addEventListener("pagehide", tick);
 track("Vue");
 function render() {
-  $("#consent").hidden = !!localStorage.measure;
+  $("#consent").hidden = embedded || !!localStorage.measure;
   $("#count").textContent = cart.length;
-  localStorage.cart = JSON.stringify(cart);
+  if (!embedded) localStorage.cart = JSON.stringify(cart);
   if (home) return;
   $("#pins").innerHTML = parts
     .map(
@@ -122,17 +133,17 @@ function render() {
         `<button data-zone="${i}" class="${i === zone ? "active" : ""}"><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${paths.map((d, k) => `<path d="${d}" fill="${i === k ? "#b18467" : "none"}"/>`).join("")}<path d="M20 8V18M22 15H29"/></svg>${p}</button>`,
     )
     .join("");
-  $("#colors").innerHTML = palette
+  $("#colors").innerHTML = readOnly ? "" : available
     .map(
-      (c, i) =>
-        `<button data-color="${i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${c}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
+      (i) =>
+        `<button data-color="${i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]}" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
     )
     .join("");
   $("#shade").textContent = shades[colors[zone]];
   $("#sizes").innerHTML = sizes
     .map(
       (s) =>
-        `<button data-size="${s}" class="${size === s ? "active" : ""}">${s}</button>`,
+        `<button ${readOnly ? "disabled" : ""} data-size="${s}" class="${size === s ? "active" : ""}">${s}</button>`,
     )
     .join("");
   if (viewer) viewer.update(colors);
@@ -195,6 +206,7 @@ const actions = {
   reset() {
     viewer?.reset();
     colors = [...initial];
+    if (embedded) size = params.get("taille");
     zone = 0;
     render();
   },
@@ -422,8 +434,8 @@ document.addEventListener("keydown", (e) => {
     actions.zoom();
 });
 window.addEventListener("resize", () => picker.hidePopover());
-if (params.has("cancel")) actions.cart();
-if (params.has("order")) {
+if (!embedded && params.has("cancel")) actions.cart();
+if (!embedded && params.has("order")) {
   const id = params.get("order");
   modal("Vérification du paiement", "Confirmation en cours…");
   for (let i = 0; i < 10; i++) {

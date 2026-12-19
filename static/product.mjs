@@ -1,5 +1,7 @@
 export const parts = ["Haut", "Bas", "Manches", "Col", "Poche"],
   sizes = ["XS", "S", "M", "L", "XL", "XXL"],
+  // Keep old IDs stable for order history. Only Camel (LB/90) is in stock.
+  available = [8],
   shades = [
     "Écru",
     "Sable",
@@ -9,6 +11,7 @@ export const parts = ["Haut", "Bas", "Manches", "Col", "Poche"],
     "Forêt",
     "Marine",
     "Bordeaux",
+    "Camel",
   ],
   palette = [
     "#f3e7d8",
@@ -19,14 +22,16 @@ export const parts = ["Haut", "Bas", "Manches", "Col", "Poche"],
     "#2e4a40",
     "#263245",
     "#762c38",
+    "#995737",
   ],
   price = 149;
-export function valid(x) {
+export function valid(x, original) {
   return (
     sizes.includes(x?.size) &&
     Array.isArray(x.colors) &&
-    x.colors.length === 5 &&
-    x.colors.every((c) => Number.isInteger(c) && shades[c])
+    x.colors.length === parts.length &&
+    x.colors.every((c, i) => available.includes(c) ||
+      (original && c === original.colors[i]))
   );
 }
 export function description(x) {

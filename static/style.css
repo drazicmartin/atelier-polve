@@ -587,36 +587,6 @@ body.landing {
     translate: 0 -1.6%;
   }
 }
-#showcase [data-offset="-1"],
-#showcase [data-offset="1"] {
-  z-index: 1;
-  transform: translateX(calc(var(--side, 1) * 75%)) scale(0.76)
-    rotate(calc(var(--side, 1) * 8deg));
-}
-#showcase [data-offset^="-"] {
-  --side: -1;
-}
-#showcase [data-offset="-2"],
-#showcase [data-offset="2"] {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(calc(var(--side, 1) * 110%)) scale(0.55);
-}
-#showcase button {
-  position: absolute;
-  left: 4%;
-  z-index: 3;
-  font-size: 23px;
-  border: 1px solid #39281950;
-  background: #fffefaed;
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-}
-#showcase button + button {
-  left: auto;
-  right: 4%;
-}
 #caption {
   display: flex;
   justify-content: center;
@@ -624,11 +594,7 @@ body.landing {
   gap: 8px;
   font-size: 14px;
 }
-#caption button {
-  width: 30px;
-  height: 30px;
-  font-size: 12px;
-}
+
 #configure {
   display: flex;
   align-items: center;
@@ -716,10 +682,7 @@ body:has(.expanded) {
   #home em {
     display: block;
   }
-  #showcase button {
-    width: 36px;
-    height: 36px;
-  }
+
 }
 @media (max-height: 520px) {
   .landing header {

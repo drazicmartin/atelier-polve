@@ -33,7 +33,9 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
       await wait(100);
     }
   }
-  const items = [{ size: "L", colors: [0, 1, 2, 3, 4] }];
+  const items = [{ size: "L", colors: [8, 8, 8, 8, 8] }];
+  assert.equal((await call("checkout", { email,
+    items: [{ size: "L", colors: [0, 1, 2, 3, 4] }] })).status, 400);
   assert.equal(
     (await call("checkout", { email, items: [{ ...items[0], colors: [77] }] }))
       .status,
@@ -93,5 +95,23 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
     assert.deepEqual(all.orders, stats.orders);
     assert.equal((await call("stats", { password, period: 0 })).status, 400);
     assert.equal((await call("stats", { password, includeAdmin: "false" })).status, 400);
+  });
+
+  await t.test("Modification et annulation depuis l’atelier", async () => {
+    const order = stats.orders[0];
+    const path = "admin/orders/" + order.id;
+    const item = { ...items[0], size: "XL" };
+    const edit = { password, previous: items, status: order.status, action: "edit", index: 0, item };
+    assert.equal((await call(path, { ...edit, password: "wrong" })).status, 403);
+    assert.equal((await call(path, { ...edit, item: { ...item, colors: [0,8,8,8,8] } })).status, 400);
+    assert.equal((await call(path, { ...edit, index: 1 })).status, 400);
+    assert.deepEqual(JSON.parse((await (await call(path, edit)).json()).items), [item]);
+    assert.equal((await call(path, edit)).status, 409);
+    const cancel = { ...edit, previous: [item], action: "cancel" };
+    assert.equal((await (await call(path, cancel)).json()).status, "Annulée");
+    assert.equal((await call(path, { ...edit, previous: [item], status: "Annulée" })).status, 409);
+    const updated = await (await call("stats", { password })).json();
+    assert.equal(updated.orders[0].status, "Annulée");
+    assert.deepEqual(updated.orders[1], stats.orders[1]);
   });
 });
