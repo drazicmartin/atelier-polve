@@ -1,5 +1,5 @@
 import * as T from "/three/three.module.min.js";
-import { N, map, light, dyes } from "./render.js";
+import { N, map, light, dyes, hoodFront } from "./render.js";
 
 function texture(data, size, format) {
   const tex = new T.DataTexture(data, size, size, format);
@@ -74,20 +74,34 @@ const fragmentShader = `
     vec2 uv = weave + vec2(82.0, 139.0) * zone;
     uv += 8.0 * sin(point.xy * 0.019 + point.z * 0.011);
     #ifdef HOOD
-    uv *= 0.72;
+    uv *= 0.62;
     #else
     if (zone == 2.0) uv.y += x < 0.0 ? 147.0 : 0.0;
     else uv.y += point.z < 0.0 ? 212.0 : 0.0;
     #endif
     float loops = texture2D(pile, uv / 384.0, -0.45).r * 255.0 - 116.0;
+    vec2 sampleAt = (point.xy + vec2(626.0, 0.0)) / 1254.0;
+    vec3 detail = texture2D(reference, sampleAt, -0.45).rgb;
+    float matchZone = soft(detail.g * 255.0 - (zone + 1.0) * 40.0, 12.0);
+    float captured = detail.r * 255.0 - 116.0;
 
     #ifdef HOOD
-    float weight = 0.0;
-    float contact = occlusion * mix(1.0, 0.34 + 0.00042 * point.z, inside);
+    // The lining visible through the opening is the reverse of the back
+    // panel. Never project its studio shadows onto the outside of the back.
+    float width = 246.0 - 42.0 * smoothstep(580.0, 810.0, y);
+    float opening = length(vec2(x / width, min(0.0, y - 445.0) / 291.0));
+    float lining = inside * smoothstep(25.0, 165.0, -point.z)
+      * (1.0 - smoothstep(0.78, 0.98, opening));
+    float front = smoothstep(30.0, 185.0, point.z) * (1.0 - inside);
+    if (zone == 0.0) front *= smoothstep(1.0, 1.10, opening);
+    float weight = matchZone * max(front, lining) * smoothstep(0.08, 0.64, abs(cut.z));
+    float cavity = zone == 0.0 ? 0.44 + 0.24 * smoothstep(165.0, 540.0, y)
+      + 0.13 * smoothstep(-160.0, 200.0, point.z) : 0.42;
+    float contact = mix(occlusion * mix(1.0, cavity, inside), detail.b, weight);
     if (zone == 0.0) {
       // Project the curls onto the three principal planes of the hood so
       // they keep their shape even where the fabric turns under the brow.
-      vec3 p = point * 0.72 + 3.0 * sin(point.zxy * 0.034);
+      vec3 p = point * 0.62 + 3.0 * sin(point.zxy * 0.034);
       vec3 w = pow(abs(cut), vec3(5.0));
       w /= w.x + w.y + w.z;
       vec3 samples = vec3(texture2D(pile, p.zy / 384.0, -0.45).r,
@@ -95,16 +109,12 @@ const fragmentShader = `
                           texture2D(pile, p.xy / 384.0, -0.45).r);
       loops = dot(samples, w) * 255.0 - 116.0;
     }
-    float nap = loops * 1.22;
+    float nap = mix(loops * 1.08, captured, weight);
     #else
     // Use the photograph as a second UV set only on its own front panel.
     // Neither texture depends on the camera. The sides, backs and returns
     // use arc-length UVs where the photograph would be foreshortened.
-    vec2 sampleAt = (point.xy + vec2(626.0, 0.0)) / 1254.0;
-    vec2 detail = texture2D(reference, sampleAt, -0.45).rg;
-    float matchZone = soft(detail.g * 255.0 - (zone + 1.0) * 40.0, 12.0);
     float weight = smoothstep(0.33, 0.86, abs(cut.z)) * smoothstep(12.0, 95.0, point.z) * matchZone;
-    float captured = detail.r * 255.0 - 116.0;
     float contact = occlusion * (1.0 - inside * 0.77);
     if (zone == 0.0 && point.z > 0.0) {
       float dist = pocketDistance(point.xy);
@@ -139,15 +149,15 @@ const fragmentShader = `
 `;
 
 export function fleece(hood = false) {
-  let reference;
-  if (!hood) {
-    const data = new Uint8Array(N * N * 2);
-    for (let i = 0; i < map.length; i++) {
-      data[i * 2] = light[i];
-      data[i * 2 + 1] = map[i] * 40;
-    }
-    reference = texture(data, N, T.RGFormat);
+  const front = hood ? hoodFront : { light, map };
+  const channels = hood ? 4 : 2;
+  const data = new Uint8Array(N * N * channels);
+  for (let i = 0; i < map.length; i++) {
+    data[i * channels] = front.light[i];
+    data[i * channels + 1] = front.map[i] * 40;
+    if (hood) data[i * channels + 2] = front.exposure[i];
   }
+  const reference = texture(data, N, hood ? T.RGBAFormat : T.RGFormat);
   const pile = swatch();
   return Array.from({ length: hood ? 3 : 5 }, (_, zone) => new T.ShaderMaterial({
     defines: hood ? { HOOD: 1 } : {},

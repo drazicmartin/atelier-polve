@@ -145,10 +145,6 @@ aside svg {
 .live .photo {
   pointer-events: none;
 }
-.hood .layers .photo {
-  inset: 0;
-  width: 100%;
-}
 .hood #parts button {
   padding-inline: 5px;
   justify-content: flex-start;
@@ -169,12 +165,10 @@ aside svg {
 .rotating .layers canvas {
   transition: opacity 100ms ease-out;
 }
-.rotating .photo,
-.hood .ready .photo {
+.rotating .photo {
   opacity: 0;
 }
-.rotating .orbit,
-.hood .ready .orbit {
+.rotating .orbit {
   opacity: 1;
 }
 #pins {

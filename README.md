@@ -12,7 +12,7 @@ L’accueil permet de choisir entre la polaire (`/polaire`, 149 €) et la capuc
 
 Le catalogue partagé dans `static/product.mjs` définit les prix, les zones et les tailles ou versions. Les articles antérieurs au champ `product` restent des polaires. Le serveur calcule le prix de chaque article et le total des paniers mixtes.
 
-La géométrie de la capuche se trouve dans `static/hood.js`. L’accueil, le panier, les fiches atelier et les navigateurs sans WebGL utilisent une vue de face précalculée dans `static/capuche.png`. Les canaux rouge, vert et bleu codent respectivement la luminosité des trois zones sur une base de gris à 157. Les accessoires conservent leurs couleurs.
+La géométrie de la capuche se trouve dans `static/hood.js`. Comme pour la polaire, la vue de face utilise une image de référence de 1 254 × 1 254 pixels (`static/capuche.png`). Le module `static/render.js` repère les trois zones et les accessoires, puis applique le nuancier commun. Le modèle 3D reprend le relief de cette image sur ses panneaux avant et la texture de la polaire sur les côtés et au dos. Si l’image change, ajuster les contours et les cordons dans les deux modules.
 
 ## Administration
 

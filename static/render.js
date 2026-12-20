@@ -78,10 +78,10 @@ function panel(x, y, r, b) {
 
 // A stray dark loop in the light cloth can resemble the other fabric.
 // Remove small islands without straightening the natural sewn edge.
-function cleanPanels() {
+function cleanPanels(map, top, bottom) {
   const mask = map.slice();
   const votes = new Uint8Array(6);
-  for (let y = 132; y <= 742; y++) {
+  for (let y = top; y <= bottom; y++) {
     for (let x = 200; x < 1050; x++) {
       const i = y * N + x, id = mask[i];
       if (!id || (mask[i-1] === id && mask[i+1] === id &&
@@ -98,7 +98,7 @@ function cleanPanels() {
 
 // Only mix pixels along a shared fabric edge. The background and metal
 // hardware never contribute to the colour, and picking stays unambiguous.
-function prepareSeams() {
+function prepareSeams(map, light, seams) {
   const original = light.slice();
   for (let i = N; i < map.length - N; i++) {
     const id = map[i];
@@ -157,17 +157,62 @@ export const ready = image.decode().then(() => {
     }
     map[i] = zone + 1;
   }
-  cleanPanels();
+  cleanPanels(map, 132, 742);
   for (let i = 0; i < map.length; i++) {
     if (map[i]) light[i] = map[i] === 1 ? base.data[4 * i + 1] : Math.min(255, base.data[4 * i] + 2);
   }
   balanceChest();
-  prepareSeams();
+  prepareSeams(map, light, seams);
 });
-// The front render of the 3D hood stores the brightness of each fabric
-// in its own RGB channel. The cord and metal fittings keep their RGB values.
-const hoodSize = 1310;
-let hoodFront, hoodLoad;
+
+// Trace the two cords by row so dark piles, brass tips and toggles keep
+// their own colours even if both neighbouring fabrics are dyed white.
+const cordPath = [
+  [736, 380, 874], [800, 380, 872], [845, 379, 870], [915, 384, 862],
+  [970, 386, 859], [1000, 381, 863], [1060, 368, 874], [1110, 363, 880],
+  [1190, 364, 882], [1235, 365, 882],
+];
+const opening = [
+  [510, 371, 862], [548, 375, 864], [585, 377, 865], [600, 383, 866],
+  [630, 384, 847], [642, 385, 843], [660, 373, 847], [670, 382, 848],
+  [680, 401, 840], [705, 411, 834], [725, 408, 841], [750, 405, 843],
+  [759, 405, 839], [784, 418, 824], [825, 424, 816], [857, 424, 816],
+];
+function edgeAt(path, y, side) {
+  const i = path.findIndex(([row]) => row >= y);
+  if (i <= 0) return path[0][side];
+  const a = path[i - 1], b = path[i];
+  return a[side] + (b[side] - a[side]) * (y - a[0]) / (b[0] - a[0]);
+}
+function fittings(x, y, r, b) {
+  if (y < 716 || y > 1235 || Math.abs(Math.abs(x - 626) - 247) > 46) return false;
+  const left = x < 626;
+  if (Math.hypot(x - (left ? 380 : 874), y - (left ? 736 : 739)) < 18.5)
+    return true;
+  if (y < 736) return false;
+  const center = edgeAt(cordPath, y, left ? 1 : 2);
+  const d = Math.abs(x - center);
+  if (y > 1182) return d < 14;
+  const dy = Math.abs(y - (left ? 943 : 948));
+  if (dy < 28 && Math.hypot(Math.max(0, d - 6), Math.max(0, dy - 14)) < 13) return true;
+  return d < 6 || (d < 21 && r < 100 && r - b < 30);
+}
+
+function hoodPanel(x, y, r, g) {
+  if (y > 856 || (y > 790 && r - g > 0.27 * r)) return 3;
+  if (y < 505 || x < 364 || x > 874) return 1;
+  // Keep the boundary within one curl of the sewn opening. In that band
+  // use the actual pile colour to follow the irregular edge of each loop.
+  const top = 510 + 0.00039 * (x - 617) ** 2;
+  const inset = Math.min(x - edgeAt(opening, y, 1), edgeAt(opening, y, 2) - x);
+  if (inset < -6 || y < top - 6) return 1;
+  if (inset < 6 && r > 139) return 1;
+  if (y < top + 8 && r - g > 11) return 1;
+  return 2;
+}
+
+export let hoodFront;
+let hoodLoad;
 export function loadFront(product) {
   if (product !== "capuche") return ready;
   if (!hoodLoad) {
@@ -175,41 +220,45 @@ export function loadFront(product) {
     source.src = "/capuche.png";
     hoodLoad = source.decode().then(() => {
       const c = document.createElement("canvas");
-      c.width = c.height = hoodSize;
+      c.width = c.height = N;
       const ctx = c.getContext("2d");
       ctx.drawImage(source, 0, 0);
-      hoodFront = ctx.getImageData(0, 0, hoodSize, hoodSize).data;
+      const base = ctx.getImageData(0, 0, N, N);
+      const map = new Uint8Array(N * N), light = new Uint8Array(N * N), seams = [];
+      const exposure = new Uint8Array(N * N).fill(255);
+      const { data } = base;
+      for (let i = 0; i < map.length; i++) {
+        const j = i * 4;
+        if (!data[j + 3]) continue;
+        const x = i % N, y = Math.floor(i / N);
+        const r = data[j], g = data[j + 1], b = data[j + 2];
+        if (fittings(x, y, r, b)) continue;
+        map[i] = hoodPanel(x, y, r, g);
+      }
+      cleanPanels(map, 490, 861);
+      for (let i = 0; i < map.length; i++) {
+        const z = map[i];
+        if (!z) continue;
+        // Normalize the three source fabrics to the same midtone as the
+        // fleece. Keep the deeper studio shadows inside the hood.
+        const r = data[4 * i], g = data[4 * i + 1];
+        if (z === 1 && g < 180) exposure[i] = Math.round(255 * g / 180);
+        const value = z === 1 ? 116 + 1.48 * (Math.max(180, g) - 205)
+          : z === 2 ? 116 + 0.84 * (g - 102) : 116 + 0.87 * (r - 124);
+        light[i] = Math.min(255, Math.max(0, value));
+      }
+      prepareSeams(map, light, seams);
+      hoodFront = { base, map, light, seams, exposure };
     });
   }
   return hoodLoad;
 }
-function hoodZone(i) {
-  if (!hoodFront?.[i + 3]) return -1;
-  const r = hoodFront[i], g = hoodFront[i + 1], b = hoodFront[i + 2];
-  if (!g && !b) return 0;
-  if (!r && !b) return 1;
-  if (!r && !g) return 2;
-  return 3;
-}
-function paintHood(canvas, colors) {
-  if (!hoodFront) return;
-  const pixels = new Uint8ClampedArray(hoodFront);
-  const tints = colors.map((id) => dyes[id][0].map((c) => c / 157));
-  for (let i = 0; i < pixels.length; i += 4) {
-    const zone = hoodZone(i);
-    if (zone < 0 || zone === 3) continue;
-    const value = pixels[i + zone];
-    for (let k = 0; k < 3; k++) pixels[i + k] = tints[zone][k] * value;
-  }
-  if (canvas.width !== hoodSize) canvas.width = canvas.height = hoodSize;
-  canvas.getContext("2d").putImageData(new ImageData(pixels, hoodSize), 0, 0);
-}
 export function zoneAt(x, y, product) {
-  if (product === "capuche") {
-    const zone = hoodZone(4 * (Math.floor(y * hoodSize) * hoodSize + Math.floor(x * hoodSize)));
-    return zone === 3 ? 0 : zone;
-  }
   const i = Math.floor(y * N) * N + Math.floor(x * N);
+  if (product === "capuche") {
+    if (!hoodFront?.base.data[4 * i + 3]) return -1;
+    return Math.max(0, hoodFront.map[i] - 1);
+  }
   if (map[i] || !base?.data[4 * i + 3]) return map[i] - 1;
   // Hardware belongs to the panel it is stitched to.
   return x * N >= 710 ? 4 : y * N < 242 ? 3 : 0;
@@ -238,13 +287,18 @@ export function swatch(color) {
 }
 
 export function paint(canvas, colors, product) {
-  if (product === "capuche") return paintHood(canvas, colors);
-  if (!base) return;
+  const front = product === "capuche" ? hoodFront : { base, map, light, seams };
+  if (front?.base) paintFront(canvas, colors, front);
+}
+function paintFront(canvas, colors, { base, map, light, seams, exposure }) {
   const out = new ImageData(new Uint8ClampedArray(base.data), N, N);
   for (let i = 0; i < map.length; i++) {
     const z = map[i] - 1;
-    if (z < 0 || colors[z] === (z ? 2 : 0)) continue;
+    if (z < 0 || (!exposure && colors[z] === (z ? 2 : 0))) continue;
     tintPixel(out.data, i * 4, dyes[colors[z]], light[i] - 116);
+    if (exposure && exposure[i] !== 255) {
+      for (let k = 0; k < 3; k++) out.data[4 * i + k] *= exposure[i] / 255;
+    }
   }
   const blended = new Uint8ClampedArray(seams.length * 3);
   let cursor = 0;

@@ -10,14 +10,14 @@ const bell = (v) => exp(-v * v);
 // Each row gives the width, the back, side and brow heights, the depth
 // at the back and brow, and the half width of the opening.
 const sections = [
-  [0,   139,  73, 148, -227, 365,   0],
-  [137, 170,  97, 181, -279, 344, 110],
-  [245, 242, 174, 256, -333, 313, 192],
-  [316, 361, 310, 385, -361, 280, 241],
-  [354, 517, 493, 540, -363, 253, 256],
-  [349, 680, 673, 695, -341, 231, 245],
-  [359, 779, 759, 786, -323, 236, 224],
-  [331, 840, 838, 870, -298, 218, 198],
+  [0,   114,  36, 154, -227, 337,   0],
+  [146, 144,  68, 182, -279, 332, 109],
+  [245, 222, 150, 252, -333, 315, 185],
+  [317, 349, 290, 381, -361, 293, 237],
+  [361, 513, 505, 536, -363, 267, 248],
+  [353, 663, 658, 657, -341, 247, 237],
+  [370, 741, 728, 735, -323, 245, 218],
+  [354, 833, 836, 846, -316, 235, 193],
 ];
 
 function shell(u) {
@@ -32,8 +32,8 @@ function shell(u) {
       [w, y, -20],
       [w * 0.987, lerp(y, brow, 0.26), front * 0.51],
       [w * 0.92, lerp(y, brow, 0.68), front - 55],
-      [opening + 46 * roll, brow - 48 * lift, front - 3],
-      [opening + 25 * roll, brow - 25 * lift, front + 14],
+      [opening + 63 * roll, brow - 64 * lift, front - 3],
+      [opening + 32 * roll, brow - 32 * lift, front + 19],
       [opening, brow, front + 2],
       [opening + 3 * roll, brow - 4 * lift, front - 24],
       [opening + 28 * roll, brow - 29 * lift, front - 45],
@@ -62,8 +62,8 @@ function band(mask) {
     const a = (2 * u - 1) * PI, x = sin(a), z = cos(a);
     const front = Math.max(0, z);
     const sag = front ** 2 * (1 + 0.15 * x);
-    const top = mask ? 560 - 39 * sag + 6 * sin(4 * a) : 813 + 42 * sag;
-    const bottom = mask ? 878 : 1125 + 44 * sag - 8 * sin(3 * a);
+    const top = mask ? 537 - 27 * front ** 2 : 808 + 41 * front ** 2;
+    const bottom = mask ? 878 : 1107 + 73 * front - 4 * sin(3 * a);
     const path = mask ? [
       [0.05, -31], [0, -10], [0.016, 7], [0.08, 14], [0.14, 3],
       [0.21, 14], [0.34, 20], [0.45, -3], [0.56, 9], [0.77, -10],
@@ -79,8 +79,8 @@ function band(mask) {
       const wave = 22 * sin(3 * a + h * 5) + 9 * cos(5 * a - h * 4);
       const y = lerp(top, bottom, h) + drape * (wave + 23 * sag);
       const radius = r + 5 * cos(a * 7 + h * 6) + drape * 7 * sin(9 * a - h * 3);
-      const width = mask ? 275 - 9 * h : 340 + 47 * h;
-      const depth = mask ? 296 - 5 * h : 318 + 24 * h;
+      const width = mask ? 275 - 9 * h : 362 + 48 * h;
+      const depth = mask ? 293 - 6 * h : 327 + 23 * h;
       const shade = 1 + Math.min(0, r) * 0.008 - 0.16 * bell((h - 0.02) * 14)
         - (mask ? 0.47 * (1 - front) + 0.2 * smoothstep(h, 0.75, 1) : 0);
       return [x * (width + radius), y, z * (depth + radius), shade, a * (mask ? 287 : 350)];
@@ -89,7 +89,22 @@ function band(mask) {
 }
 
 function drawstrings(add) {
-  const cord = new T.MeshStandardMaterial({ color: 0x392c22, roughness: 0.9 });
+  const cord = new T.MeshStandardMaterial({ color: 0x241e1b, roughness: 0.9 });
+  const weave = new Uint8Array(64 * 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const strand = sin(PI * (x + (y % 16 < 8 ? y : -y)) / 8);
+      weave[y * 64 + x] = 128 + 116 * strand;
+    }
+  }
+  const braid = new T.DataTexture(weave, 64, 64, T.RedFormat);
+  braid.wrapS = braid.wrapT = T.RepeatWrapping;
+  braid.repeat.x = 14;
+  braid.magFilter = T.LinearFilter;
+  braid.needsUpdate = true;
+  const rope = new T.MeshStandardMaterial({
+    color: 0x332921, roughness: 0.86, bumpMap: braid, bumpScale: 1.1,
+  });
   const metal = new T.MeshPhongMaterial({ color: 0xa57945, specular: 0xffe6b5, shininess: 28 });
   for (const s of [-1, 1]) {
     function trim(shape, material, x, y, z) {
@@ -98,23 +113,24 @@ function drawstrings(add) {
       add(0, mesh);
       return mesh;
     }
-    const drop = s * 12;
+    const toggleX = s < 0 ? 242 : 234, toggleY = s < 0 ? 943 : 948;
+    const end = s < 0 ? 262 : 256;
     // Anchor each eyelet to its own fold of the rolled edge.
     const edge = shell(0.5 + s * 0.35);
-    const [eyeX, eyeY, eyeZ] = edge(0.8);
+    const [eyeX, eyeY, eyeZ] = edge(6 / 7);
     const ring = trim(new T.TorusGeometry(14, 4, 12, 40), metal,
       abs(eyeX), eyeY, eyeZ + 3);
-    const tangent = new T.Vector3(...edge(0.805)).sub(new T.Vector3(...edge(0.795)));
+    const tangent = new T.Vector3(...edge(6 / 7 + 0.005)).sub(new T.Vector3(...edge(6 / 7 - 0.005)));
     ring.rotation.x = -Math.atan2(tangent.z, tangent.y);
     const curve = new T.CatmullRomCurve3([
       [abs(eyeX), eyeY, eyeZ - 8], [abs(eyeX), eyeY, eyeZ + 19],
-      [253, 810, 286], [241, 922 + drop, 296],
-      [241, 995 + drop, 301], [257, 1095, 295], [249, 1195 + drop, 288],
+      [246, 820, 298], [toggleX, toggleY, 312],
+      [toggleX + 6, 1000, 317], [end, 1095, 315], [end, 1209, 309],
     ].map(([x, y, z]) => new T.Vector3(s * x, 620 - y, z)));
-    add(0, new T.Mesh(new T.TubeGeometry(curve, 90, 5, 10), cord));
-    trim(new T.CapsuleGeometry(15, 22, 6, 16), cord, 240, 961 + drop, 299);
-    trim(new T.CylinderGeometry(15.6, 15.6, 6, 20), metal, 240, 960 + drop, 299);
-    trim(new T.CylinderGeometry(7, 7, 23, 16), metal, 249, 1195 + drop, 288);
+    add(0, new T.Mesh(new T.TubeGeometry(curve, 90, 7, 12), rope));
+    trim(new T.CapsuleGeometry(18, 19, 8, 24), cord, toggleX, toggleY, 312);
+    trim(new T.CylinderGeometry(18.6, 18.6, 7, 24), metal, toggleX, toggleY, 312);
+    trim(new T.CylinderGeometry(10, 10, 34, 24), metal, end, 1209, 309);
   }
 }
 

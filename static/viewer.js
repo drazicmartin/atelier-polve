@@ -145,7 +145,6 @@ export function createViewer(photo, pick, product) {
     density.value = canvas.width * camera.zoom / 1310;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
-    if (hood) stage.classList.add("ready");
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
 
@@ -183,11 +182,11 @@ export function createViewer(photo, pick, product) {
   };
   canvas.onpointerup = (e) => {
     if (!e.isPrimary || !drag || drag.moved) return;
-    const rect = (live || hood ? canvas : photo).getBoundingClientRect();
+    const rect = (live ? canvas : photo).getBoundingClientRect();
     const u = (e.clientX - rect.left) / rect.width;
     const v = (e.clientY - rect.top) / rect.height;
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
-    const zone = live || hood ? hit(2 * u - 1, 1 - 2 * v) : zoneAt(u, v);
+    const zone = live ? hit(2 * u - 1, 1 - 2 * v) : zoneAt(u, v, product.id);
     if (zone >= 0) pick(zone, e.clientX, e.clientY);
   };
   canvas.onkeydown = (e) => {
@@ -222,7 +221,7 @@ export function createViewer(photo, pick, product) {
     flip: () => face(!live),
     update(colors) {
       if (painted && colors.every((color, i) => color === painted[i])) return;
-      if (painted && !hood) paint(photo, colors);
+      if (painted) paint(photo, colors, product.id);
       painted = [...colors];
       colors.forEach((c, i) => tint(materials[i], c));
       invalidate();
