@@ -226,8 +226,21 @@ aside svg {
 .pair .line {
   margin-top: 16px;
 }
+.pair #parts {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+}
 .pair #parts button {
-  padding-block: 9px;
+  grid-column: span 3;
+  padding: 7px 2px;
+  gap: 3px;
+  text-wrap: balance;
+}
+.pair #parts [data-index="1"] {
+  grid-column: span 5;
+}
+.pair #parts svg {
+  height: 28px;
 }
 .pair article {
   padding-top: 5px;
@@ -259,7 +272,7 @@ aside svg {
 #pins {
   transition: opacity 220ms ease 180ms;
 }
-.rotating #pins {
+body:not(.pair) .rotating #pins {
   visibility: hidden;
   opacity: 0;
   transition: none;
@@ -272,6 +285,8 @@ canvas {
 }
 #pins button {
   position: absolute;
+  left: var(--left);
+  top: var(--top);
   transform: translate(-50%, -50%);
   width: 26px;
   height: 26px;
@@ -290,6 +305,49 @@ canvas {
   box-shadow:
     0 0 0 2px white,
     0 0 0 6px #ffffff60;
+}
+#pins button span {
+  display: none;
+}
+.pair #pins [data-collar],
+.pair .rotating #pins button {
+  width: auto;
+  border-radius: 20px;
+  gap: 4px;
+  padding: 0 9px;
+}
+.pair #pins [data-collar] span,
+.pair .rotating #pins span {
+  display: inline;
+  font-size: 12px;
+}
+/* Keep both sets of controls available while the model turns, including
+   the zones on the far side. The front-view coordinates no longer apply. */
+.pair .rotating #pins button {
+  left: min(0px, 50% - 48cqw);
+  top: calc(50% + (var(--row) - 2) * 38px);
+  transform: translateY(-50%);
+}
+.pair .rotating #pins [data-index="1"] {
+  left: auto;
+  right: min(0px, 50% - 48cqw);
+  top: calc(50% + (var(--row) - 1) * 38px);
+}
+@container (max-height: 460px) or (max-width: 370px) {
+  .pair #model:not(.rotating) #pins[data-pose="worn"] [data-index="1"][data-zone="0"] {
+    left: 38%;
+    top: 14%;
+  }
+  .pair #model:not(.rotating) #pins[data-pose="worn"] [data-index="1"][data-zone="1"] {
+    left: 57%;
+  }
+  .pair #model:not(.rotating) #pins[data-pose="worn"] [data-index="1"][data-zone="2"] {
+    left: 44%;
+    top: 35%;
+  }
+  .pair #model:not(.rotating) #pins [data-collar] {
+    left: 76%;
+  }
 }
 aside {
   position: absolute;
@@ -795,7 +853,7 @@ body:has(.expanded) {
   width: min(99cqw, 88cqh, 100cqh - 72px);
   margin-bottom: min(3cqw, 3cqh);
 }
-.expanded .live #pins {
+body:not(.pair) .expanded .live #pins {
   display: none;
 }
 .expanded aside {
@@ -807,7 +865,7 @@ body:has(.expanded) {
     letter-spacing: 1px;
   }
   .pair section:not(.expanded) {
-    height: min(102vw, 46svh);
+    height: min(102vw, max(320px, 46svh));
   }
   .pair #model {
     width: min(96cqw, 100cqh - 91px);

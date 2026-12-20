@@ -73,7 +73,7 @@ if (pair) {
   canvas.width = canvas.height = 1800;
   canvas.ariaLabel = "Polaire et capuche personnalisables";
   $("#poses").hidden = $("#pieces").hidden = $("#matching").hidden = $("#hood-fit").hidden = false;
-  $("#product article p").textContent = "Sélectionnez une pièce, puis choisissez la couleur de chaque zone.";
+  $("#product article p").textContent = "Choisissez une zone sur la polaire ou la capuche pour changer sa couleur.";
   $("#fit").textContent = "Taille de la polaire";
   $("#product details summary").textContent = "Détails des deux pièces";
   $("#product details p").textContent = "Polaire à demi-zip et capuche doublée à cordons réglables, en lainage bouclette. Le rendu porté illustre l’accord des couleurs. Les proportions sont indicatives.";
@@ -197,7 +197,6 @@ function editorUrl(target) {
 }
 
 function renderPair() {
-  document.body.classList.toggle("hood", active === 1);
   document.querySelectorAll("[data-pose]").forEach((b) => b.ariaPressed = String(b.dataset.pose === pose));
   document.querySelectorAll("[data-piece]").forEach((b) => b.ariaPressed = String(+b.dataset.piece === active));
   const other = items[1 - active];
@@ -209,14 +208,38 @@ function renderPair() {
   $("#other").textContent = active ? "Capuche seule →" : "Polaire seule →";
 }
 
+function renderZones() {
+  const pins = [], buttons = [];
+  models.forEach(({ id, parts }, index) => {
+    const isHood = id === "capuche";
+    const pos = positions(isHood), outlines = paths(isHood);
+    parts.forEach((part, zone) => {
+      const selected = index === active && zone === zones[index];
+      const attrs = `data-index="${index}" data-zone="${zone}" aria-pressed="${selected}" class="${selected ? "active" : ""}"`;
+      // The collar sits under the neck warmer. Offset its control to the
+      // right so the two buttons never occupy the same spot.
+      const collar = pose === "worn" && part === "Col";
+      const [left, top] = collar ? [69, 35] : pinPosition(poses[pose][index], pos[zone]);
+      const label = collar ? "Col · Voir côte à côte" : part;
+      pins.push(`<button ${attrs} ${collar ? "data-collar" : ""} title="${label}" aria-label="${part}"
+        style="--left:${left}%;--top:${top}%;--row:${zone}">+<span>${isHood && zone === 0 ? "Capuche" : part}</span></button>`);
+      const svg = outlines.map((d, k) =>
+        `<path d="${d}" fill="${zone === k ? "#b18467" : "none"}"/>`).join("");
+      buttons.push(`<button ${attrs}><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${svg}${isHood ? "" : '<path d="M20 8V18M22 15H29"/>'}</svg>${part}</button>`);
+    });
+  });
+  $("#pins").dataset.pose = pose;
+  $("#pins").innerHTML = pins.join("");
+  $("#parts").innerHTML = buttons.join("");
+}
+
 function render() {
   $("#consent").hidden = embedded || !!localStorage.measure;
   $("#count").textContent = cart.length;
   if (!embedded) localStorage.cart = JSON.stringify(cart);
   if (home) return;
-  const { parts, id } = models[active];
   const { colors } = items[active];
-  const zone = zones[active], isHood = id === "capuche";
+  const zone = zones[active];
   if (pair) renderPair();
   else if (!embedded) {
     const other = products.find((p) => p !== route);
@@ -225,19 +248,9 @@ function render() {
     $("#pair").href = editorUrl("ensemble");
     $("#pair").textContent = "Assortir avec la " + other.id + " →";
   }
-  const pos = positions(isHood), outlines = paths(isHood);
-  $("#pins").innerHTML = parts.map((p, i) => {
-    if (pose === "worn" && p === "Col") return "";
-    const [left, top] = pinPosition(poses[pose][active], pos[i]);
-    return `<button data-zone="${i}" title="${p}" aria-label="${p}" class="${i === zone ? "active" : ""}" style="left:${left}%;top:${top}%">+</button>`;
-  }).join("");
-  $("#parts").innerHTML = parts.map((p, i) => {
-    const svg = outlines.map((d, k) =>
-      `<path d="${d}" fill="${i === k ? "#b18467" : "none"}"/>`).join("");
-    return `<button data-zone="${i}" aria-pressed="${i === zone}" class="${i === zone ? "active" : ""}"><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${svg}${isHood ? "" : '<path d="M20 8V18M22 15H29"/>'}</svg>${p}</button>`;
-  }).join("");
+  renderZones();
   $("#colors").innerHTML = readOnly ? "" : available.map((i) => swatchButton(i, colors[zone] === i)).join("");
-  $("#shade").textContent = shades[colors[zone]];
+  $("#shade").textContent = (pair ? models[active].parts[zone] + " · " : "") + shades[colors[zone]];
   $("#sizes").innerHTML = sizeButtons(0);
   front?.draw(pose);
   viewer?.update(pose);
@@ -509,7 +522,7 @@ document.onclick = async (e) => {
   if (d.zone && b.closest("#pins")) {
     const rect = b.getBoundingClientRect();
     return pick(
-      { index: active, zone: +d.zone },
+      { index: +d.index, zone: +d.zone },
       rect.left + rect.width / 2,
       rect.top + rect.height / 2,
     );
@@ -522,6 +535,7 @@ document.onclick = async (e) => {
     if (pose === "worn" && models[0].parts[zones[0]] === "Col") zones[0] = 0;
     viewer?.reset();
   } else if (d.zone) {
+    active = +d.index;
     selectZone(+d.zone);
   } else if (d.color) {
     picker.hidePopover();
