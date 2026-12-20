@@ -3,10 +3,30 @@ import { cutFleece, fitPocket } from "./garment.js";
 import { fleece, fluff, tint } from "./fleece.js";
 import { zippers } from "./zippers.js";
 import { cutHood } from "./hood.js";
-import { paint, zoneAt } from "./render.js";
+import { poses } from "./outfit.mjs";
 
-export function createViewer(photo, pick, product) {
-  const hood = product.id === "capuche";
+// Raise the back of the neck warmer over the shoulders when it is worn.
+// Keep the original cut for side-by-side comparisons.
+function fitShoulders(group, worn) {
+  const band = group.children.find((mesh) => mesh.userData.zone === 2);
+  const geometry = band.geometry;
+  const position = geometry.attributes.position;
+  geometry.userData.flat ??= position.array.slice();
+  for (let i = 0; i < position.count; i++) {
+    const height = geometry.userData.flat[i * 3 + 1];
+    const lift = T.MathUtils.smoothstep(-height, 70, 510) *
+      (1 - T.MathUtils.smoothstep(position.getZ(i), 65, 315));
+    const rise = 136 + 24 * T.MathUtils.smoothstep(Math.abs(position.getX(i)), 40, 300);
+    position.setY(i, height + (worn ? rise * lift : 0));
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+}
+
+export function createViewer(photo, pick, items, name, frontHit) {
+  const pair = items.length === 2;
+  const hood = items[0].product === "capuche";
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const gl = renderer.getContext();
   const canvas = renderer.domElement;
@@ -21,31 +41,38 @@ export function createViewer(photo, pick, product) {
   rim.position.set(6, 2, -3);
   scene.add(key, rim);
 
-  const materials = fleece(hood);
-  function add(zone, mesh) {
-    mesh.userData.zone = zone;
-    model.add(mesh);
-  }
   const density = { value: 1 };
   const panels = [];
-  const sew = (zone, surface) => {
-    const mesh = new T.Mesh(surface, materials[zone]);
-    const fibers = fluff(mesh, density);
-    panels.push({ surface, fibers, full: surface.index });
-    add(zone, mesh);
-  };
-  if (hood) cutHood(sew, add);
-  else {
-    cutFleece(sew);
-    const chest = model.children.filter(m => [0, 3].includes(m.userData.zone));
-    const trim = fitPocket(chest, sew);
-    zippers(trim, add);
-  }
+  let layout;
+  const garments = items.map(({ product }, index) => {
+    const group = new T.Group();
+    model.add(group);
+    const materials = fleece(product === "capuche");
+    function add(zone, mesh) {
+      mesh.userData = { index, zone };
+      group.add(mesh);
+    }
+    function sew(zone, surface) {
+      const mesh = new T.Mesh(surface, materials[zone]);
+      const fibers = fluff(mesh, density);
+      panels.push({ surface, fibers, full: surface.index });
+      add(zone, mesh);
+    }
+    if (product === "capuche") cutHood(sew, add);
+    else {
+      cutFleece(sew);
+      const chest = group.children.filter(m => [0, 3].includes(m.userData.zone));
+      const trim = fitPocket(chest, sew);
+      zippers(trim, add);
+    }
+    return { group, materials };
+  });
 
   const ray = new T.Raycaster();
+  const targets = garments.flatMap(({ group }) => group.children);
   function hit(x, y) {
     ray.setFromCamera({ x, y }, camera);
-    return ray.intersectObjects(model.children, false)[0]?.object.userData.zone;
+    return ray.intersectObjects(targets, false)[0]?.object.userData;
   }
   const stage = photo.closest("#model");
   const flip = document.querySelector('[data-do="flip"]');
@@ -54,6 +81,7 @@ export function createViewer(photo, pick, product) {
   let drag, frame, turn, returnTimer, detailTimer, fence;
   let size = 0, missed = 0, slow = false;
   let live = false, painted;
+  const rotation = new T.Euler();
 
   function showModel(enabled) {
     if (enabled === live) return;
@@ -76,7 +104,7 @@ export function createViewer(photo, pick, product) {
   // Only start blending once the silhouettes are registered.
   function face(back) {
     clearTimeout(returnTimer);
-    const { x, y } = model.rotation;
+    const { x, y } = rotation;
     const target = back ? Math.PI : 0;
     const delta = Math.atan2(Math.sin(target - y), Math.cos(target - y));
     const distance = Math.hypot(delta, x);
@@ -114,9 +142,9 @@ export function createViewer(photo, pick, product) {
       turn.start ??= now;
       const t = turn.duration ? (now - turn.start) / turn.duration : 1;
       const ease = T.MathUtils.smootherstep(t, 0, 1);
-      model.rotation.set(turn.tilt * (1 - ease), turn.from + turn.delta * ease, 0);
+      rotation.set(turn.tilt * (1 - ease), turn.from + turn.delta * ease, 0);
       if (t >= 1) {
-        model.rotation.set(0, turn.back ? Math.PI : 0, 0);
+        rotation.set(0, turn.back ? Math.PI : 0, 0);
         if (turn.back) {
           turn = null;
           returnSoon(3000);
@@ -136,14 +164,23 @@ export function createViewer(photo, pick, product) {
       fibers.visible = !preview;
     }
     // Keep the near wrist in frame when tilting a three-quarter view.
-    const { x, y } = model.rotation;
-    const extent = hood
+    const { x, y } = rotation;
+    const extent = pair ? (layout === "worn" ? 605 * Math.cos(x) + 455 * Math.abs(Math.sin(x)) : 655)
+      : hood
       ? 604 * Math.cos(x) + 390 * Math.abs(Math.sin(x))
       : 565 * Math.cos(x) + Math.abs(Math.sin(x)) *
         (503 * Math.abs(Math.sin(y)) + 58 * Math.abs(Math.cos(y))) + 87;
     camera.zoom = 655 / Math.max(655, extent);
     density.value = canvas.width * camera.zoom / 1310;
     camera.updateProjectionMatrix();
+    // In the side-by-side view each piece turns about its own centre.
+    if (layout === "separate") {
+      model.rotation.set(0, 0, 0);
+      for (const { group } of garments) group.rotation.copy(rotation);
+    } else {
+      model.rotation.copy(rotation);
+      for (const { group } of garments) group.rotation.set(0, 0, 0);
+    }
     renderer.render(scene, camera);
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
@@ -152,8 +189,8 @@ export function createViewer(photo, pick, product) {
     clearTimeout(returnTimer);
     turn = null;
     showModel(true);
-    model.rotation.y += dx;
-    model.rotation.x = T.MathUtils.clamp(model.rotation.x + dy, -Math.PI / 2, Math.PI / 2);
+    rotation.y += dx;
+    rotation.x = T.MathUtils.clamp(rotation.x + dy, -Math.PI / 2, Math.PI / 2);
     schedule();
   }
 
@@ -186,8 +223,8 @@ export function createViewer(photo, pick, product) {
     const u = (e.clientX - rect.left) / rect.width;
     const v = (e.clientY - rect.top) / rect.height;
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
-    const zone = live ? hit(2 * u - 1, 1 - 2 * v) : zoneAt(u, v, product.id);
-    if (zone >= 0) pick(zone, e.clientX, e.clientY);
+    const target = live ? hit(2 * u - 1, 1 - 2 * v) : frontHit(u, v);
+    if (target) pick(target, e.clientX, e.clientY);
   };
   canvas.onkeydown = (e) => {
     const dir = {
@@ -204,7 +241,7 @@ export function createViewer(photo, pick, product) {
   canvas.tabIndex = 0;
   canvas.className = "orbit";
   canvas.ariaLabel =
-    product.name + " 3D · Faites glisser ou utilisez les flèches pour tourner";
+    name + " 3D · Faites glisser ou utilisez les flèches pour tourner";
   photo.tabIndex = -1;
   photo.setAttribute("aria-hidden", "true");
   photo.after(canvas);
@@ -219,11 +256,22 @@ export function createViewer(photo, pick, product) {
   return {
     reset: () => face(false),
     flip: () => face(!live),
-    update(colors) {
-      if (painted && colors.every((color, i) => color === painted[i])) return;
-      if (painted) paint(photo, colors, product.id);
-      painted = [...colors];
-      colors.forEach((c, i) => tint(materials[i], c));
+    update(pose) {
+      const key = items.map(({ colors }) => colors.join(",")).join("/");
+      if (key === painted && pose === layout) return;
+      if (layout !== pose) {
+        layout = pose;
+        garments.forEach(({ group }, i) => {
+          const { x, y, scale, depth = scale } = poses[pose][i];
+          group.position.set(x, y, 0);
+          group.scale.set(scale, scale, depth);
+          if (pair && items[i].product === "capuche") fitShoulders(group, pose === "worn");
+        });
+      }
+      painted = key;
+      items.forEach(({ colors }, i) => {
+        colors.forEach((c, zone) => tint(garments[i].materials[zone], c));
+      });
       invalidate();
     },
   };

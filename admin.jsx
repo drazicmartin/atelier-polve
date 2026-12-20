@@ -537,7 +537,7 @@ function Overview({ data, showOrders, onOpen }) {
   const paid = orders.filter((o) => o.status === "Payée");
   const values = [
     ["Vues des produits", data.pages.reduce((sum, p) =>
-      products.some((model) => model.name === p.page) ? sum + p.views : sum, 0), <EyeOutlined />],
+      p.page === "L’Ensemble" || products.some((model) => model.name === p.page) ? sum + p.views : sum, 0), <EyeOutlined />],
     ["Ajouts au panier", data.actions.find((a) => a.action === "Ajout validé")?.n || 0, <ShoppingCartOutlined />],
     ["Commandes payées", paid.length, <CheckCircleOutlined />],
     ["Pièces vendues", pieceCount(paid), <SkinOutlined />],

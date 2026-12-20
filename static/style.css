@@ -150,6 +150,91 @@ aside svg {
   justify-content: flex-start;
   text-wrap: balance;
 }
+#pair {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--rust);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pair .layers .photo {
+  inset: 0;
+  width: 100%;
+}
+.pair #model {
+  width: min(96cqw, 82cqh, 100cqh - 118px);
+  margin: 0;
+}
+#poses {
+  display: flex;
+  padding: 3px;
+  background: #e9e3da;
+  border-radius: 30px;
+}
+#poses button {
+  width: auto;
+  height: 34px;
+  padding: 0 17px;
+  border-radius: 24px;
+  background: transparent;
+  font-size: 13px;
+}
+#poses [aria-pressed="true"] {
+  background: #fffefa;
+  box-shadow: 0 1px 5px #4122081f;
+}
+#pieces {
+  display: flex;
+  margin: 20px 0 0;
+}
+#pieces button {
+  flex: 1;
+  padding: 13px 0;
+  color: #77685f;
+  border-bottom: 2px solid transparent;
+}
+#pieces [aria-pressed="true"] {
+  color: var(--rust);
+  border-color: currentColor;
+  font-weight: 600;
+}
+#pieces span {
+  font-size: 13px;
+  font-weight: 400;
+}
+.pair #pieces + .line {
+  margin-top: -1px;
+}
+.pair h3 {
+  margin: 17px 0 12px;
+}
+.pair #colors button {
+  max-width: 41px;
+}
+#matching {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 0 0;
+  font-size: 13px;
+  color: #6b625a;
+}
+#matching button {
+  width: 25px;
+}
+.pair .line {
+  margin-top: 16px;
+}
+.pair #parts button {
+  padding-block: 9px;
+}
+.pair article {
+  padding-top: 5px;
+}
+.pair .cta {
+  margin: 18px 0;
+}
 #other {
   font-size: 13px;
   color: var(--rust);
@@ -277,13 +362,13 @@ h3 span:before {
   margin: 0 9px;
 }
 #parts,
-#sizes {
+.sizes {
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
 #parts button,
-#sizes button,
+.sizes button,
 input {
   border-radius: 4px;
   border: 1px solid #dcd7d0;
@@ -300,9 +385,9 @@ input {
   height: 33px;
 }
 #parts button.active,
-#sizes button.active,
+.sizes button.active,
 #parts button:hover,
-#sizes button:hover {
+.sizes button:hover {
   border-color: #49372d;
   background: #f6f1ea;
 }
@@ -717,6 +802,51 @@ body:has(.expanded) {
   bottom: 1.5%;
 }
 @media (max-width: 760px) {
+  #collection button {
+    font-size: clamp(10px, 2.9vw, 12px);
+    letter-spacing: 1px;
+  }
+  .pair section:not(.expanded) {
+    height: min(102vw, 46svh);
+  }
+  .pair #model {
+    width: min(96cqw, 100cqh - 91px);
+  }
+  .pair aside {
+    bottom: 1%;
+  }
+  #poses button {
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .pair article {
+    padding-top: 20px;
+  }
+  .pair small {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .pair small::before {
+    width: 16px;
+  }
+  .pair h1 {
+    font-size: min(11vw, 47px);
+  }
+  .pair strong {
+    font-size: min(7vw, 29px);
+    white-space: nowrap;
+  }
+  #pieces {
+    margin-top: 8px;
+  }
+  #pieces button {
+    font-size: 14px;
+    gap: 6px;
+  }
+  #matching {
+    flex-wrap: wrap;
+  }
   #showcase canvas {
     width: min(70cqw, 85cqh);
   }
@@ -731,7 +861,20 @@ body:has(.expanded) {
     height: 36px;
   }
 }
+@media (max-width: 760px) and (min-height: 620px) {
+  .pair section:not(.expanded) {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+  }
+  .pair article button {
+    scroll-margin-top: 47svh;
+  }
+}
 @media (max-height: 520px) {
+  .pair section:not(.expanded) {
+    height: min(100svh, 380px);
+  }
   .landing header {
     height: 48px;
   }

@@ -9,7 +9,8 @@ import {
   description,
   valid,
 } from "./product.mjs";
-import { ready, loadFront, zoneAt, paint, swatch } from "./render.js";
+import { draft, editorLink, poses, pinPosition } from "./outfit.mjs";
+import { ready, loadFront, frontView, paint, swatch } from "./render.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   canvas = $("#model canvas.photo");
@@ -29,12 +30,27 @@ document
       (el.innerHTML = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[el.dataset.icon]}"/></svg>`),
   );
 const params = new URLSearchParams(location.search);
-const route = products.find((p) => p.id === location.pathname.split("/")[1]);
-const home = !route;
-const model = route || products[0];
-const { id, parts, sizes, name } = model;
-const hood = id === "capuche";
-const paths = hood ? [
+const path = location.pathname.split("/")[1];
+const route = products.find((p) => p.id === path);
+const pair = path === "ensemble";
+const home = !route && !pair;
+const models = pair ? products : [route || products[0]];
+const name = pair ? "L’Ensemble" : models[0].name;
+const hood = route?.id === "capuche";
+const embedded = !!route && window.parent !== window && params.has("atelier");
+const readOnly = embedded && params.has("lecture");
+const items = models.map(({ id }) => {
+  const preset = looks[id][Number(params.get("modele"))] || looks[id][0];
+  return embedded
+    ? { product: id, size: params.get("taille"), colors: params.get("atelier").split(",").map(Number) }
+    : draft(params, id, preset);
+});
+const initial = items.map(({ colors }) => [...colors]);
+const zones = models.map(() => 0);
+let active = pair && params.get("piece") === "capuche" ? 1 : 0;
+let pose = pair ? "worn" : "single";
+const designs = () => items.map(({ product, size, colors }) => ({ product, size, colors: [...colors] }));
+const paths = (hood) => hood ? [
   "M9 28Q7 26 8 20C8 -4 32 -4 32 20Q33 26 31 28H27V17C27 3 13 3 13 17V28Z",
   "M13 18Q20 16 27 18V28H13Z",
   "M9 28H31L34 37H6Z",
@@ -45,20 +61,26 @@ const paths = hood ? [
   "M15 6V2H25V6L20 8Z",
   "M22 13H29V20H22Z",
 ];
-const pos = hood ? [[26, 34], [50, 54], [55, 80]] : [
+const positions = (hood) => hood ? [[26, 34], [50, 54], [55, 80]] : [
   [37.4, 36.2],
   [50, 74],
   [15.1, 62.4],
   [57.6, 11.8],
   [64.5, 41.8],
 ];
-const embedded = !home && window.parent !== window && params.has("atelier");
-const readOnly = embedded && params.has("lecture");
-const presets = looks[id];
-const initial = embedded
-  ? params.get("atelier").split(",").map(Number)
-  : presets[Number(params.get("modele"))] || presets[0];
-if (hood) {
+if (pair) {
+  document.body.classList.add("pair");
+  canvas.width = canvas.height = 1800;
+  canvas.ariaLabel = "Polaire et capuche personnalisables";
+  $("#poses").hidden = $("#pieces").hidden = $("#matching").hidden = $("#hood-fit").hidden = false;
+  $("#product article p").textContent = "Sélectionnez une pièce, puis choisissez la couleur de chaque zone.";
+  $("#fit").textContent = "Taille de la polaire";
+  $("#product details summary").textContent = "Détails des deux pièces";
+  $("#product details p").textContent = "Polaire à demi-zip et capuche doublée à cordons réglables, en lainage bouclette. Le rendu porté illustre l’accord des couleurs. Les proportions sont indicatives.";
+  $('[data-do="add"]').lastChild.textContent = "Ajouter l’ensemble au panier";
+  $("#pieces").innerHTML = models.map((m, i) =>
+    `<button data-piece="${i}">${m.name} <span>${m.price} €</span></button>`).join("");
+} else if (hood) {
   document.body.classList.add("hood");
   canvas.ariaLabel = "Capuche personnalisable";
   $("#fit").textContent = "Version";
@@ -68,14 +90,11 @@ if (hood) {
 }
 if (!home) {
   document.title = "Atelier Polvé — " + name;
-  $("#product small").textContent = "Modèle N° " + model.number;
+  $("#product small").textContent = pair ? "Polaire + Capuche" : "Modèle N° " + route.number;
   $("#product h1").textContent = name;
-  $("#product strong").textContent = model.price + " €";
-  const other = products.find((p) => p !== model);
-  $("#other").href = "/" + other.id;
-  $("#other").textContent = other.name + " →";
+  $("#product strong").textContent = total(items) + " €";
+  $("#pair").hidden = pair || embedded;
 }
-const design = () => ({ product: id, size, colors: [...colors] });
 if (embedded) {
   $("#other").hidden = true;
   $("#pins").hidden = readOnly;
@@ -83,10 +102,10 @@ if (embedded) {
   $("header").hidden = true;
   $('[data-do="add"]').hidden = true;
   $("#product article p").textContent = "Composition de la commande";
-  window.getDesign = design;
+  window.getDesign = () => designs()[0];
 }
 const picker = $("#picker");
-let viewer;
+let viewer, front;
 $("#home").hidden = !home;
 $("#product").hidden = home;
 if (home) {
@@ -94,12 +113,12 @@ if (home) {
   document.title = "Atelier Polvé — Accueil";
   showcase();
 }
-function pick(index, x, y) {
+function pick({ index, zone }, x, y) {
   if (readOnly) return;
-  zone = index;
-  track("Zone " + parts[zone]);
+  active = index;
+  selectZone(zone);
   render();
-  $("#zoneName").textContent = parts[zone] + " · " + shades[colors[zone]];
+  $("#zoneName").textContent = models[index].parts[zone] + " · " + shades[items[index].colors[zone]];
   $("#picker .swatches").innerHTML = $("#colors").innerHTML;
   picker.showPopover();
   const { offsetWidth: w, offsetHeight: h } = picker;
@@ -116,10 +135,7 @@ function pick(index, x, y) {
   ($("#picker .active") || $("#picker button[data-color]")).focus({ preventScroll: true });
 }
 const readCart = () => JSON.parse(localStorage.cart || "[]").filter((item) => valid(item));
-let colors = [...initial],
-  zone = 0,
-  size = embedded ? params.get("taille") : "",
-  cart = embedded ? [] : readCart(),
+let cart = embedded ? [] : readCart(),
   page = home ? "Accueil" : name,
   start = performance.now(),
   me = {};
@@ -156,49 +172,87 @@ window.addEventListener("pageshow", (e) => {
   }
 });
 track("Vue");
+function selectZone(zone) {
+  zones[active] = zone;
+  const part = models[active].parts[zone];
+  // The neck warmer conceals the fleece collar when worn.
+  if (pair && part === "Col") pose = "separate";
+  track("Zone " + part);
+}
+
+function swatchButton(i, selected) {
+  return `<button data-color="${i}" aria-pressed="${selected}" class="${selected ? "active" : ""}" style="background-color:${palette[i]};background-image:var(--swatch-${i})" title="${shades[i]}" aria-label="${shades[i]}"></button>`;
+}
+
+function sizeButtons(index) {
+  return models[index].sizes.map((s) => {
+    const chosen = items[index].size === s;
+    return `<button ${readOnly ? "disabled" : ""} data-size="${s}" data-index="${index}" aria-pressed="${chosen}" class="${chosen ? "active" : ""}">${s}</button>`;
+  }).join("");
+}
+
+function editorUrl(target) {
+  const url = editorLink(target, items, params);
+  return target === "ensemble" && hood ? url + "&piece=capuche" : url;
+}
+
+function renderPair() {
+  document.body.classList.toggle("hood", active === 1);
+  document.querySelectorAll("[data-pose]").forEach((b) => b.ariaPressed = String(b.dataset.pose === pose));
+  document.querySelectorAll("[data-piece]").forEach((b) => b.ariaPressed = String(+b.dataset.piece === active));
+  const other = items[1 - active];
+  const colors = [...new Set(other.colors)];
+  $("#matching").innerHTML = `<span>Sur la ${other.product}</span>` +
+    colors.map((c) => swatchButton(c, c === items[active].colors[zones[active]])).join("");
+  $("#versions").innerHTML = sizeButtons(1);
+  $("#other").href = editorUrl(items[active].product);
+  $("#other").textContent = active ? "Capuche seule →" : "Polaire seule →";
+}
+
 function render() {
   $("#consent").hidden = embedded || !!localStorage.measure;
   $("#count").textContent = cart.length;
   if (!embedded) localStorage.cart = JSON.stringify(cart);
   if (home) return;
-  $("#pins").innerHTML = parts
-    .map(
-      (p, i) =>
-        `<button data-zone="${i}" title="${p}" aria-label="${p}" class="${i === zone ? "active" : ""}" style="left:${pos[i][0]}%;top:${pos[i][1]}%">+</button>`,
-    )
-    .join("");
-  $("#parts").innerHTML = parts
-    .map(
-      (p, i) =>
-        `<button data-zone="${i}" aria-pressed="${i === zone}" class="${i === zone ? "active" : ""}"><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${paths.map((d, k) => `<path d="${d}" fill="${i === k ? "#b18467" : "none"}"/>`).join("")}${hood ? "" : '<path d="M20 8V18M22 15H29"/>'}</svg>${p}</button>`,
-    )
-    .join("");
-  $("#colors").innerHTML = readOnly ? "" : available
-    .map(
-      (i) =>
-        `<button data-color="${i}" aria-pressed="${colors[zone] === i}" class="${colors[zone] === i ? "active" : ""}" style="background-color:${palette[i]};background-image:var(--swatch-${i})" title="${shades[i]}" aria-label="${shades[i]}"></button>`,
-    )
-    .join("");
+  const { parts, id } = models[active];
+  const { colors } = items[active];
+  const zone = zones[active], isHood = id === "capuche";
+  if (pair) renderPair();
+  else if (!embedded) {
+    const other = products.find((p) => p !== route);
+    $("#other").href = editorUrl(other.id);
+    $("#other").textContent = other.name + " →";
+    $("#pair").href = editorUrl("ensemble");
+    $("#pair").textContent = "Assortir avec la " + other.id + " →";
+  }
+  const pos = positions(isHood), outlines = paths(isHood);
+  $("#pins").innerHTML = parts.map((p, i) => {
+    if (pose === "worn" && p === "Col") return "";
+    const [left, top] = pinPosition(poses[pose][active], pos[i]);
+    return `<button data-zone="${i}" title="${p}" aria-label="${p}" class="${i === zone ? "active" : ""}" style="left:${left}%;top:${top}%">+</button>`;
+  }).join("");
+  $("#parts").innerHTML = parts.map((p, i) => {
+    const svg = outlines.map((d, k) =>
+      `<path d="${d}" fill="${i === k ? "#b18467" : "none"}"/>`).join("");
+    return `<button data-zone="${i}" aria-pressed="${i === zone}" class="${i === zone ? "active" : ""}"><svg viewBox="0 0 40 40" stroke="#483a31" fill="none" stroke-linejoin="round">${svg}${isHood ? "" : '<path d="M20 8V18M22 15H29"/>'}</svg>${p}</button>`;
+  }).join("");
+  $("#colors").innerHTML = readOnly ? "" : available.map((i) => swatchButton(i, colors[zone] === i)).join("");
   $("#shade").textContent = shades[colors[zone]];
-  $("#sizes").innerHTML = sizes
-    .map(
-      (s) =>
-        `<button ${readOnly ? "disabled" : ""} data-size="${s}" aria-pressed="${size === s}" class="${size === s ? "active" : ""}">${s}</button>`,
-    )
-    .join("");
-  if (viewer) viewer.update(colors);
-  else paint(canvas, colors, id);
+  $("#sizes").innerHTML = sizeButtons(0);
+  front?.draw(pose);
+  viewer?.update(pose);
 }
 render();
 if (!home)
-  Promise.all([loadFront(id), ready]).then(async () => {
+  Promise.all([ready, ...items.map(({ product }) => loadFront(product))]).then(async () => {
+    front = frontView(canvas, items);
     render();
     if (!readOnly)
       for (const id of available)
         document.body.style.setProperty(`--swatch-${id}`, `url("${swatch(id)}")`);
     try {
       const { createViewer } = await import("./viewer.js");
-      viewer = createViewer(canvas, pick, model);
+      viewer = createViewer(canvas, pick, items, name, front.hit);
       render();
     } catch (error) {
       console.warn("Aperçu de face", error);
@@ -248,9 +302,9 @@ const actions = {
   close: () => dialog.close(),
   reset() {
     viewer?.reset();
-    colors = [...initial];
-    if (embedded) size = params.get("taille");
-    zone = 0;
+    items.forEach((item, i) => { item.colors = [...initial[i]]; });
+    if (embedded) items[0].size = params.get("taille");
+    zones.fill(0);
     render();
   },
   flip: () => viewer?.flip(),
@@ -267,10 +321,13 @@ const actions = {
     else dialog.close();
   },
   polaire() {
-    location.assign("/polaire");
+    location.assign(editorUrl("polaire"));
   },
   capuche() {
-    location.assign("/capuche");
+    location.assign(editorUrl("capuche"));
+  },
+  ensemble() {
+    location.assign(editorUrl("ensemble"));
   },
   home() {
     location.assign("/");
@@ -281,21 +338,25 @@ const actions = {
       btn("home", "Accueil") +
         btn("polaire", "Personnaliser ma polaire") +
         btn("capuche", "Personnaliser ma capuche") +
+        btn("ensemble", "Composer mon ensemble") +
         btn("guide", hood ? "Les versions de la capuche" : "Guide des tailles") +
         btn("account", "Mon compte") +
         btn("cart", "Mon panier") +
         btn("privacy", "Confidentialité et cookies"),
     );
   },
-  guide() {
-    if (hood) return modal(
+  versions() {
+    modal(
       "Quelle version choisir ?",
       "<p><b>Ville</b> se porte sans casque, directement sur la tête.</p><p><b>XL avec casque</b> offre plus d’ampleur pour passer par-dessus un casque.</p>",
     );
+  },
+  guide() {
+    if (hood) return actions.versions();
     modal(
       "Guide des tailles",
       "<p>Mesurez votre tour de poitrine au point le plus large. Entre deux tailles, choisissez la plus grande pour une coupe ample.</p><table><tr><th>Taille</th><th>Tour de poitrine</th></tr>" +
-        sizes
+        products[0].sizes
           .map(
             (s, i) =>
               `<tr><td>${s}</td><td>${80 + i * 6} à ${86 + i * 6} cm</td></tr>`,
@@ -325,13 +386,18 @@ const actions = {
     dialog.close();
   },
   add() {
-    if (!size) {
-      $("#warn").textContent = hood ? "Veuillez choisir une version." : "Veuillez choisir une taille.";
+    const missing = items.find((item) => !item.size);
+    if (missing) {
+      $("#warn").textContent = missing.product === "capuche"
+        ? "Veuillez choisir la version de la capuche." : "Veuillez choisir la taille de la polaire.";
       return;
     }
-    if (cart.length >= 12) return actions.cart();
+    if (cart.length + items.length > 12) {
+      $("#warn").textContent = "Le panier est limité à 12 pièces. Retirez un article avant de continuer.";
+      return;
+    }
     track("Ajout validé");
-    cart.push(design());
+    cart.push(...designs());
     render();
     actions.cart();
   },
@@ -349,7 +415,7 @@ const actions = {
             btn("checkout", "Commander", "cta") +
             btn("close", "Continuer mes achats")
         : "Votre panier est vide." +
-            btn("configure", home ? "Découvrir la collection" : "Créer ma " + id, "cta"),
+            btn("configure", home ? "Découvrir la collection" : pair ? "Composer mon ensemble" : "Créer ma " + route.id, "cta"),
     );
     document.querySelectorAll("dialog canvas").forEach((el, i) => {
       const item = cart[i];
@@ -433,12 +499,8 @@ document.onsubmit = async (e) => {
 };
 document.onclick = async (e) => {
   if (e.target === canvas) {
-    const z = zoneAt(
-      e.offsetX / canvas.clientWidth,
-      e.offsetY / canvas.clientHeight,
-      id,
-    );
-    if (z >= 0) pick(z, e.clientX, e.clientY);
+    const target = front?.hit(e.offsetX / canvas.clientWidth, e.offsetY / canvas.clientHeight);
+    if (target) pick(target, e.clientX, e.clientY);
     return;
   }
   const b = e.target.closest("button,summary");
@@ -447,28 +509,35 @@ document.onclick = async (e) => {
   if (d.zone && b.closest("#pins")) {
     const rect = b.getBoundingClientRect();
     return pick(
-      +d.zone,
+      { index: active, zone: +d.zone },
       rect.left + rect.width / 2,
       rect.top + rect.height / 2,
     );
   }
-  if (d.zone) {
-    zone = +d.zone;
-    track("Zone " + parts[zone]);
+  if (d.piece) {
+    active = +d.piece;
+    selectZone(zones[active]);
+  } else if (d.pose) {
+    pose = d.pose;
+    if (pose === "worn" && models[0].parts[zones[0]] === "Col") zones[0] = 0;
+    viewer?.reset();
+  } else if (d.zone) {
+    selectZone(+d.zone);
   } else if (d.color) {
     picker.hidePopover();
-    colors[zone] = +d.color;
-    track(parts[zone] + " · " + shades[d.color]);
+    const zone = zones[active];
+    items[active].colors[zone] = +d.color;
+    track(models[active].parts[zone] + " · " + shades[d.color]);
   } else if (d.size) {
-    size = d.size;
+    items[+d.index].size = d.size;
     $("#warn").textContent = "";
-    track("Taille " + size);
+    track("Taille " + d.size);
   } else if (d.remove) {
     cart.splice(+d.remove, 1);
     track("Retrait");
     actions.cart();
   } else {
-    if (d.do === "add" && size && cart.length < 12) return actions.add();
+    if (d.do === "add") return actions.add();
     track(b.title || b.ariaLabel || b.textContent.trim());
     try {
       if (d.do) await actions[d.do]();

@@ -42,7 +42,7 @@ app.use(
   }),
 );
 app.get("/admin", (req, res) => res.sendFile("admin.html", { root: "static" }));
-app.get(products.map(({ id }) => "/" + id), (req, res) =>
+app.get(["/ensemble", ...products.map(({ id }) => "/" + id)], (req, res) =>
   res.sendFile("index.html", { root: "static" }));
 app.use("/three", express.static("node_modules/three/build"));
 app.use(express.static("static"));

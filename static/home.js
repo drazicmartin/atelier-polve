@@ -1,4 +1,4 @@
-import { paint, loadFront } from "./render.js";
+import { frontView, loadFront } from "./render.js";
 import { shades, productOf } from "./product.mjs";
 
 export const looks = {
@@ -36,15 +36,19 @@ export function showcase() {
     product = id;
     current = 0;
     buttons.forEach((b) => b.ariaPressed = String(b.dataset.product === id));
-    document.querySelector("#home h1 span").textContent = productOf({ product }).name;
-    configure.firstChild.textContent = "Configurer ma " + id + " ";
+    const pair = id === "ensemble";
+    const ids = pair ? ["polaire", "capuche"] : [id];
+    document.querySelector("#home h1 span").textContent = pair ? "L’Ensemble" : productOf({ product }).name;
+    configure.firstChild.textContent = pair ? "Configurer mon ensemble " : "Configurer ma " + id + " ";
     configure.href = "/" + id;
-    await loadFront(id);
+    await Promise.all(ids.map(loadFront));
     if (product !== id) return;
-    slides = looks[id].map((colors) => {
+    slides = looks[ids[0]].map((_, i) => {
+      const items = ids.map((product) => ({ product, colors: looks[product][i] }));
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1254;
-      paint(canvas, colors, id);
+      frontView(canvas, items).draw(pair ? "worn" : "single");
+      const colors = items.flatMap((item) => item.colors);
       canvas.ariaLabel = [...new Set(colors)].map((k) => shades[k]).join(" & ");
       stage.append(canvas);
       return canvas;

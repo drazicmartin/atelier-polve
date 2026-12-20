@@ -1,4 +1,5 @@
 import { palette } from "./product.mjs";
+import { localPoint, poses } from "./outfit.mjs";
 const image = new Image();
 export const N = 1254,
   map = new Uint8Array(N * N),
@@ -289,6 +290,54 @@ export function swatch(color) {
 export function paint(canvas, colors, product) {
   const front = product === "capuche" ? hoodFront : { base, map, light, seams };
   if (front?.base) paintFront(canvas, colors, front);
+}
+
+// Keep the full resolution cutouts so switching between views never
+// re-dyes either garment. The hood is drawn last, over the collar.
+export function frontView(canvas, items) {
+  const pair = items.length === 2;
+  const layers = items.map(() => pair
+    ? Object.assign(document.createElement("canvas"), { width: N, height: N })
+    : canvas);
+  const painted = [];
+  let pose;
+  function draw(layout) {
+    let changed = pose !== layout;
+    pose = layout;
+    items.forEach(({ product, colors }, i) => {
+      if (painted[i] === colors.join(",")) return;
+      paint(layers[i], colors, product);
+      painted[i] = colors.join(",");
+      changed = true;
+    });
+    if (!pair || !changed) return;
+    const ctx = canvas.getContext("2d");
+    const scale = canvas.width / 1310;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.imageSmoothingQuality = "high";
+    layers.forEach((layer, i) => {
+      const { x, y, scale: s } = poses[pose][i];
+      if (i && pose === "worn") {
+        ctx.shadowColor = "#2c130b52";
+        ctx.shadowBlur = 12 * scale;
+        ctx.shadowOffsetY = 9 * scale;
+      }
+      ctx.drawImage(layer, 655 + x - 626 * s, 655 - y - 620 * s, N * s, N * s);
+    });
+    ctx.restore();
+  }
+  function hit(u, v) {
+    if (!pose) return;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const [x, y] = pair ? localPoint(poses[pose][i], u, v) : [u, v];
+      if (x < 0 || y < 0 || x >= 1 || y >= 1) continue;
+      const zone = zoneAt(x, y, items[i].product);
+      if (zone >= 0) return { index: i, zone };
+    }
+  }
+  return { draw, hit };
 }
 function paintFront(canvas, colors, { base, map, light, seams, exposure }) {
   const out = new ImageData(new Uint8ClampedArray(base.data), N, N);

@@ -143,6 +143,7 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
 
   await t.test("Panier mixte et modification d’une capuche sans changement de produit", async () => {
     assert.equal((await call("capuche")).status, 200);
+    assert.equal((await call("ensemble")).status, 200);
     const previous = [...items, hood];
     const { id } = await (await call("checkout", { email, items: previous })).json();
     const path = "admin/orders/" + id;

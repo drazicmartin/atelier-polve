@@ -10,6 +10,8 @@ Avec Node 24, lancer `npm ci`, `npm test`, puis `npm start`. Ouvrir http://local
 
 L’accueil permet de choisir entre la polaire (`/polaire`, 149 €) et la capuche (`/capuche`, 79 €). Les deux modèles partagent les douze tissus. La capuche se décline en version Ville sans casque ou XL avec casque. La capuche extérieure, le cache-nez et le tour de cou ont chacun leur coloris.
 
+La page `/ensemble` permet de composer les deux pièces en vue portée ou côte à côte. Les liens entre les configurateurs conservent les coloris et les tailles. Chaque pièce garde ses zones indépendantes. Les raccourcis du nuancier permettent de reprendre une couleur de l’autre pièce. L’ajout au panier crée deux articles distincts, retirables séparément.
+
 Le catalogue partagé dans `static/product.mjs` définit les prix, les zones et les tailles ou versions. Les articles antérieurs au champ `product` restent des polaires. Le serveur calcule le prix de chaque article et le total des paniers mixtes.
 
 La géométrie de la capuche se trouve dans `static/hood.js`. Comme pour la polaire, la vue de face utilise une image de référence de 1 254 × 1 254 pixels (`static/capuche.png`). Le module `static/render.js` repère les trois zones et les accessoires, puis applique le nuancier commun. Le modèle 3D reprend le relief de cette image sur ses panneaux avant et la texture de la polaire sur les côtés et au dos. Si l’image change, ajuster les contours et les cordons dans les deux modules.

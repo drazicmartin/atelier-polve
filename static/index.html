@@ -21,6 +21,7 @@
       <nav id="collection" aria-label="Choisir le modèle">
         <button data-product="polaire" aria-pressed="true">La Polaire</button>
         <button data-product="capuche" aria-pressed="false">La Capuche</button>
+        <button data-product="ensemble" aria-pressed="false">L’Ensemble</button>
       </nav>
       <h1><span>La Polaire</span> <em>à votre façon</em></h1>
     </div>
@@ -41,8 +42,12 @@
     <section>
       <div class="tools">
         <button data-do="reset" title="Réinitialiser les couleurs">
-          <i data-icon="reset"></i></button
-        ><button data-do="zoom" title="Agrandir">
+          <i data-icon="reset"></i></button>
+        <div id="poses" hidden role="group" aria-label="Présentation de l’ensemble">
+          <button data-pose="worn" aria-pressed="true">Porté</button>
+          <button data-pose="separate" aria-pressed="false">Côte à côte</button>
+        </div>
+        <button data-do="zoom" title="Agrandir">
           <i data-icon="zoom"></i>
         </button>
       </div>
@@ -78,18 +83,28 @@
       <p>
         Lainage bouclette, envers polaire. Choisissez un coloris pour chaque zone.
       </p>
+      <a id="pair" href="/ensemble" hidden></a>
+      <div id="pieces" hidden role="group" aria-label="Pièce à personnaliser"></div>
       <div class="line">
         <h3>Zone à personnaliser</h3>
         <div id="parts"></div>
         <h3>Couleur <span id="shade"></span></h3>
         <div id="colors" class="swatches"></div>
+        <div id="matching" class="swatches" hidden></div>
       </div>
       <div class="line">
         <div class="row">
           <h3 id="fit">Taille</h3>
           <button class="link" data-do="guide">Guide des tailles</button>
         </div>
-        <div id="sizes"></div>
+        <div id="sizes" class="sizes"></div>
+        <div id="hood-fit" hidden>
+          <div class="row">
+            <h3>Version de la capuche</h3>
+            <button class="link" data-do="versions">Quelle version choisir ?</button>
+          </div>
+          <div id="versions" class="sizes"></div>
+        </div>
         <div id="warn" role="alert"></div>
         <button class="cta" data-do="add">
           <i data-icon="bag"></i>Ajouter au panier
