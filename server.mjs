@@ -5,7 +5,7 @@ import Stripe from "stripe";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { valid, price, description } from "./static/product.mjs";
+import { valid, products, productOf, total, description } from "./static/product.mjs";
 const app = express(),
   env = process.env,
   db = new DatabaseSync(env.DB || "atelier.db");
@@ -42,7 +42,8 @@ app.use(
   }),
 );
 app.get("/admin", (req, res) => res.sendFile("admin.html", { root: "static" }));
-app.get("/polaire", (req, res) => res.sendFile("index.html", { root: "static" }));
+app.get(products.map(({ id }) => "/" + id), (req, res) =>
+  res.sendFile("index.html", { root: "static" }));
 app.use("/three", express.static("node_modules/three/build"));
 app.use(express.static("static"));
 const fail = (res, error = "Requête invalide", code = 400) =>
@@ -67,7 +68,7 @@ app.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
       o &&
       s.payment_status === "paid" &&
       s.currency === "eur" &&
-      s.amount_total === JSON.parse(o.items).length * price * 100
+      s.amount_total === total(JSON.parse(o.items)) * 100
     ) {
       sql(
         "update orders set status='Payée',shipping=? where id=? and status='En attente'",
@@ -165,6 +166,9 @@ app.post("/logout", (req, res) => {
   sql("delete from sessions where id=?").run(req.sid);
   res.clearCookie("sid").json({});
 });
+function orderItem({ product, size, colors }) {
+  return { product, size, colors };
+}
 app.post("/checkout", limit(15), async (req, res) => {
   let { items } = req.body,
     email = req.user || emailOf(req.body);
@@ -179,7 +183,7 @@ app.post("/checkout", limit(15), async (req, res) => {
       res,
       "Vérifiez votre e-mail et votre panier (12 pièces maximum).",
     );
-  items = items.map(({ size, colors }) => ({ size, colors }));
+  items = items.map(orderItem);
   const id = randomUUID();
   sql("insert into orders values(?,?,?,?,?,?,NULL)").run(
     id,
@@ -203,8 +207,8 @@ app.post("/checkout", limit(15), async (req, res) => {
       quantity: 1,
       price_data: {
         currency: "eur",
-        unit_amount: price * 100,
-        product_data: { name: "La Polaire", description: description(x) },
+        unit_amount: productOf(x).price * 100,
+        product_data: { name: productOf(x).name, description: description(x) },
       },
     })),
   });
@@ -276,7 +280,7 @@ app.post("/admin/orders/:id", adminAccess, async (req, res) => {
   if (action === "edit") {
     if (!Number.isInteger(index) || !items[index] || !valid(item, items[index]))
       return fail(res, "Taille ou tissu indisponible.");
-    items[index] = { size: item.size, colors: item.colors };
+    items[index] = orderItem(item);
     sql("UPDATE orders SET items=? WHERE id=?").run(JSON.stringify(items), id);
   } else if (action === "cancel") {
     if (status === "En attente") {

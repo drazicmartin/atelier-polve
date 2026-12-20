@@ -18,12 +18,15 @@
   </header>
   <main id="home" hidden>
     <div>
-      <small>Modèle N° 01</small>
-      <h1>La Polaire <em>à votre façon</em></h1>
+      <nav id="collection" aria-label="Choisir le modèle">
+        <button data-product="polaire" aria-pressed="true">La Polaire</button>
+        <button data-product="capuche" aria-pressed="false">La Capuche</button>
+      </nav>
+      <h1><span>La Polaire</span> <em>à votre façon</em></h1>
     </div>
     <div id="showcase">
-      <button data-step="-1" aria-label="Polaire précédente">←</button>
-      <button data-step="1" aria-label="Polaire suivante">→</button>
+      <button data-step="-1" aria-label="Composition précédente">←</button>
+      <button data-step="1" aria-label="Composition suivante">→</button>
     </div>
     <div>
       <div id="caption">
@@ -64,7 +67,10 @@
       </aside>
     </section>
     <article>
-      <small>Modèle N° 01</small>
+      <div class="row">
+        <small>Modèle N° 01</small>
+        <a id="other" href="/capuche">La Capuche →</a>
+      </div>
       <div class="row">
         <h1>La Polaire</h1>
         <strong>149 €</strong>
@@ -80,7 +86,7 @@
       </div>
       <div class="line">
         <div class="row">
-          <h3>Taille</h3>
+          <h3 id="fit">Taille</h3>
           <button class="link" data-do="guide">Guide des tailles</button>
         </div>
         <div id="sizes"></div>

@@ -145,6 +145,22 @@ aside svg {
 .live .photo {
   pointer-events: none;
 }
+.hood .layers .photo {
+  inset: 0;
+  width: 100%;
+}
+.hood #parts button {
+  padding-inline: 5px;
+  justify-content: flex-start;
+  text-wrap: balance;
+}
+#other {
+  font-size: 13px;
+  color: var(--rust);
+}
+#other:hover {
+  text-decoration: underline;
+}
 .layers .orbit {
   inset: 0;
   opacity: 0;
@@ -153,10 +169,12 @@ aside svg {
 .rotating .layers canvas {
   transition: opacity 100ms ease-out;
 }
-.rotating .photo {
+.rotating .photo,
+.hood .ready .photo {
   opacity: 0;
 }
-.rotating .orbit {
+.rotating .orbit,
+.hood .ready .orbit {
   opacity: 1;
 }
 #pins {
@@ -538,14 +556,19 @@ body.landing {
   margin: 0;
   padding: 3dvh 0 5dvh;
 }
-#home small {
+#collection {
   justify-content: center;
 }
-#home small:after {
-  content: "";
-  width: 30px;
-  height: 1px;
-  background: currentColor;
+#collection button {
+  font: 600 12px Arial;
+  text-transform: uppercase;
+  letter-spacing: 1.8px;
+  padding: 8px 3px;
+  border-bottom: 1px solid transparent;
+}
+#collection [aria-pressed="true"] {
+  color: var(--rust);
+  border-color: currentColor;
 }
 #home h1 {
   font-size: min(7vw, 8dvh);
@@ -718,7 +741,6 @@ body:has(.expanded) {
   .landing header {
     height: 48px;
   }
-  #home small,
   #home h1 {
     display: none;
   }

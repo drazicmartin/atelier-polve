@@ -9,7 +9,7 @@ const bell = (v) => exp(-v * v);
 const crease = (v) => 0.6 * bell(v - 1.4) - bell(v);
 const distance = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-function spline(points, t) {
+export function spline(points, t) {
   const i = Math.min(points.length - 2, Math.floor(t));
   const f = t - i;
   const p = points[i], q = points[i + 1];
@@ -22,7 +22,7 @@ function spline(points, t) {
 
 // Lay out the fleece by distance along the cloth, so narrow cuffs and
 // rolled edges have the same pile size as the broad, flatter panels.
-function panel(columns, rows, makeColumn, winding = 1, direction = 1) {
+export function panel(columns, rows, makeColumn, winding = 1, direction = 1) {
   const paths = Array.from({ length: columns + 1 }, (_, i) => makeColumn(i / columns));
   const positions = [], uv = [], shade = [], indices = [], coarse = [];
   const last = [], lengths = new Float32Array(columns + 1);

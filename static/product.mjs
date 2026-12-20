@@ -1,6 +1,24 @@
-export const parts = ["Haut", "Bas", "Manches", "Col", "Poche"],
-  sizes = ["XS", "S", "M", "L", "XL", "XXL"],
-  price = 149;
+export const products = [
+  {
+    id: "polaire", name: "La Polaire", number: "01", price: 149,
+    parts: ["Haut", "Bas", "Manches", "Col", "Poche"],
+    sizes: ["XS", "S", "M", "L", "XL", "XXL"],
+  },
+  {
+    id: "capuche", name: "La Capuche", number: "02", price: 79,
+    parts: ["Capuche extérieure", "Cache-nez", "Tour de cou"],
+    sizes: ["Ville", "XL avec casque"],
+  },
+];
+
+// Older carts and orders predate product IDs and contain only fleeces.
+export function productOf({ product = "polaire" } = {}) {
+  return products.find(({ id }) => id === product);
+}
+
+export function total(items) {
+  return items.reduce((sum, item) => sum + productOf(item).price, 0);
+}
 
 // IDs are stored in carts and orders. Keep retired shades for past designs.
 const fabrics = [
@@ -32,16 +50,19 @@ export const available = [9, 10, 11, 8, 12, 13, 14, 15, 6, 16, 17, 18],
   palette = fabrics.map(([, hex]) => hex);
 
 export function valid(x, original) {
+  const model = x && productOf(x);
   return (
-    sizes.includes(x?.size) &&
+    !!model && (!original || productOf(original) === model) &&
+    model.sizes.includes(x.size) &&
     Array.isArray(x.colors) &&
-    x.colors.length === parts.length &&
+    x.colors.length === model.parts.length &&
     x.colors.every((c, i) => available.includes(c) ||
       (original && c === original.colors[i]))
   );
 }
 export function description(x) {
-  return [x.size, ...parts.map((p, i) => p + " " + shades[x.colors[i]])].join(
+  const { name, parts } = productOf(x);
+  return [name, x.size, ...parts.map((p, i) => p + " " + shades[x.colors[i]])].join(
     " · ",
   );
 }

@@ -16,7 +16,7 @@ import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis,
   Tooltip as ChartTooltip, CartesianGrid,
 } from "recharts";
-import { parts, shades, sizes } from "./static/product.mjs";
+import { products, productOf, shades } from "./static/product.mjs";
 import {
   chartDays, date, dayLabel, filterOrders, normalize, ordersCsv, parseOrder,
 } from "./admin-data.mjs";
@@ -29,6 +29,7 @@ const sections = [
   { key: "stats", label: "Audience", icon: <BarChartOutlined /> },
 ];
 const states = ["Payée", "En attente", "Démo", "Annulée"];
+const sizes = products.flatMap((model) => model.sizes);
 const periods = [7, 30, 90].map((value) => ({ value, label: value + " derniers jours" }));
 const allDates = [{ value: 0, label: "Toutes les dates" }, ...periods];
 const number = (n) => n.toLocaleString("fr-FR");
@@ -112,43 +113,43 @@ function Status({ value }) {
 // Capture the editor's resting front view without its interactive controls.
 // Reuse the same source for repeated designs without keeping every order in memory.
 const captures = new Map();
-async function captureFront(colors) {
-  const { ready, paint, N } = await import("./static/render.js");
-  await ready;
-  const key = colors.join(",");
+async function captureFront({ product, colors }) {
+  const { loadFront, paint, N } = await import("./static/render.js");
+  await loadFront(product);
+  const key = product + ":" + colors.join(",");
   if (!captures.has(key)) {
     const photo = document.createElement("canvas");
     photo.width = photo.height = N;
-    paint(photo, colors);
+    paint(photo, colors, product);
     if (captures.size >= 4) captures.delete(captures.keys().next().value);
     captures.set(key, photo);
   }
   return captures.get(key);
 }
 
-function Fleece({ colors, full = false, onReady }) {
+function Preview({ item, full = false, onReady }) {
   const canvas = useRef(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     setFailed(false);
-    captureFront(colors).then((photo) => {
+    captureFront(item).then((photo) => {
       if (!active) return;
       const target = canvas.current;
       target.width = target.height = full ? photo.width : 144;
       const ctx = target.getContext("2d");
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(photo, 0, 0, target.width, target.height);
-      onReady?.(colors);
+      onReady?.(item.colors);
     }).catch(() => {
       if (active) setFailed(true);
     });
     return () => { active = false; };
-  }, [colors, full, onReady]);
+  }, [item, full, onReady]);
 
   if (failed) return <span role="alert">Aperçu indisponible</span>;
   return <canvas ref={canvas} className="fleece" width="144" height="144"
-    role="img" aria-label="Polaire · vue de face" />;
+    role="img" aria-label={productOf(item).name + " · vue de face"} />;
 }
 
 function OrderDetails({ order, onClose, onUpdate }) {
@@ -174,7 +175,7 @@ function OrderDetails({ order, onClose, onUpdate }) {
       if (action === "edit") {
         change.index = editor.index;
         change.item = frame.current.contentWindow.getDesign?.();
-        if (!change.item) throw Error("Chargement de la polaire en cours.");
+        if (!change.item) throw Error("Chargement du modèle en cours.");
       }
       await onUpdate(order, change);
       closeEditor();
@@ -225,12 +226,12 @@ function OrderDetails({ order, onClose, onUpdate }) {
           {order.items.map((item, i) => (
             <article key={i} className="garment">
               <div className="line">
-                <strong>Polaire {i + 1}</strong><b>Taille {item.size}</b>
+                <strong>{productOf(item).name} · {i + 1}</strong><b>{item.size}</b>
               </div>
               <div className="composition">
-                <Fleece colors={item.colors} full onReady={markReady} />
+                <Preview item={item} full onReady={markReady} />
                 <div>
-                  {parts.map((part, k) => (
+                  {productOf(item).parts.map((part, k) => (
                     <div className="part" key={part}>
                       <span>{part}</span>
                       {shades[item.colors[k]]}
@@ -247,7 +248,7 @@ function OrderDetails({ order, onClose, onUpdate }) {
         </div>
       )}
       {editor && order && (
-        <Drawer open width="100vw" title={`Polaire ${editor.index + 1} · ${editor.edit ? "Modification" : "Aperçu"}`}
+        <Drawer open width="100vw" title={`${productOf(order.items[editor.index]).name} ${editor.index + 1} · ${editor.edit ? "Modification" : "Aperçu"}`}
           styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
           onClose={saving ? undefined : closeEditor}
           footer={<div className="line">
@@ -256,8 +257,8 @@ function OrderDetails({ order, onClose, onUpdate }) {
               onClick={() => submit("edit")}>Enregistrer</Button>}
           </div>}>
           {error && <Alert type="error" message={error} />}
-          <iframe title="Éditeur de polaire" ref={frame} style={{ border: 0, flex: 1, width: "100%" }}
-            src={"/polaire?atelier=" + order.items[editor.index].colors.join(",") +
+          <iframe title="Éditeur de la pièce" ref={frame} style={{ border: 0, flex: 1, width: "100%" }}
+            src={"/" + productOf(order.items[editor.index]).id + "?atelier=" + order.items[editor.index].colors.join(",") +
               "&taille=" + encodeURIComponent(order.items[editor.index].size) +
               (editor.edit ? "" : "&lecture=1")} />
         </Drawer>
@@ -295,7 +296,7 @@ function OrderTable({ rows, onOpen, recent = false, onReset }) {
     {
       ...column("Commande", "id", (id, o) => (
         <div className="order-id">
-          <Fleece colors={o.items[0].colors} />
+          <Preview item={o.items[0]} />
           <div>
             <button type="button" onClick={(event) => {
               event.stopPropagation();
@@ -535,7 +536,8 @@ function Overview({ data, showOrders, onOpen }) {
   const orders = filterOrders(data, { period: data.period });
   const paid = orders.filter((o) => o.status === "Payée");
   const values = [
-    ["Vues de La Polaire", data.pages.find((p) => p.page === "La Polaire")?.views || 0, <EyeOutlined />],
+    ["Vues des produits", data.pages.reduce((sum, p) =>
+      products.some((model) => model.name === p.page) ? sum + p.views : sum, 0), <EyeOutlined />],
     ["Ajouts au panier", data.actions.find((a) => a.action === "Ajout validé")?.n || 0, <ShoppingCartOutlined />],
     ["Commandes payées", paid.length, <CheckCircleOutlined />],
     ["Pièces vendues", pieceCount(paid), <SkinOutlined />],

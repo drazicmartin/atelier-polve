@@ -73,10 +73,30 @@ const fragmentShader = `
     float x = point.x, y = point.y;
     vec2 uv = weave + vec2(82.0, 139.0) * zone;
     uv += 8.0 * sin(point.xy * 0.019 + point.z * 0.011);
+    #ifdef HOOD
+    uv *= 0.72;
+    #else
     if (zone == 2.0) uv.y += x < 0.0 ? 147.0 : 0.0;
     else uv.y += point.z < 0.0 ? 212.0 : 0.0;
+    #endif
     float loops = texture2D(pile, uv / 384.0, -0.45).r * 255.0 - 116.0;
 
+    #ifdef HOOD
+    float weight = 0.0;
+    float contact = occlusion * mix(1.0, 0.34 + 0.00042 * point.z, inside);
+    if (zone == 0.0) {
+      // Project the curls onto the three principal planes of the hood so
+      // they keep their shape even where the fabric turns under the brow.
+      vec3 p = point * 0.72 + 3.0 * sin(point.zxy * 0.034);
+      vec3 w = pow(abs(cut), vec3(5.0));
+      w /= w.x + w.y + w.z;
+      vec3 samples = vec3(texture2D(pile, p.zy / 384.0, -0.45).r,
+                          texture2D(pile, p.xz / 384.0, -0.45).r,
+                          texture2D(pile, p.xy / 384.0, -0.45).r);
+      loops = dot(samples, w) * 255.0 - 116.0;
+    }
+    float nap = loops * 1.22;
+    #else
     // Use the photograph as a second UV set only on its own front panel.
     // Neither texture depends on the camera. The sides, backs and returns
     // use arc-length UVs where the photograph would be foreshortened.
@@ -103,6 +123,7 @@ const fragmentShader = `
       loops *= 1.22;
     }
     float nap = mix(loops, captured, weight);
+    #endif
     vec3 fiber = dye + nap * (nap < 0.0 ? shadow : highlight);
 
     // Softbox, bounced fill and the soft grazing sheen of raised fleece.
@@ -117,14 +138,19 @@ const fragmentShader = `
   }
 `;
 
-export function fleece() {
-  const data = new Uint8Array(N * N * 2);
-  for (let i = 0; i < map.length; i++) {
-    data[i * 2] = light[i];
-    data[i * 2 + 1] = map[i] * 40;
+export function fleece(hood = false) {
+  let reference;
+  if (!hood) {
+    const data = new Uint8Array(N * N * 2);
+    for (let i = 0; i < map.length; i++) {
+      data[i * 2] = light[i];
+      data[i * 2 + 1] = map[i] * 40;
+    }
+    reference = texture(data, N, T.RGFormat);
   }
-  const reference = texture(data, N, T.RGFormat), pile = swatch();
-  return Array.from({ length: 5 }, (_, zone) => new T.ShaderMaterial({
+  const pile = swatch();
+  return Array.from({ length: hood ? 3 : 5 }, (_, zone) => new T.ShaderMaterial({
+    defines: hood ? { HOOD: 1 } : {},
     side: T.DoubleSide,
     uniforms: {
       reference: { value: reference }, pile: { value: pile }, zone: { value: zone },

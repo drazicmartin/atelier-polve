@@ -2,9 +2,11 @@ import * as T from "/three/three.module.min.js";
 import { cutFleece, fitPocket } from "./garment.js";
 import { fleece, fluff, tint } from "./fleece.js";
 import { zippers } from "./zippers.js";
+import { cutHood } from "./hood.js";
 import { paint, zoneAt } from "./render.js";
 
-export function createViewer(photo, pick) {
+export function createViewer(photo, pick, product) {
+  const hood = product.id === "capuche";
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const gl = renderer.getContext();
   const canvas = renderer.domElement;
@@ -19,7 +21,7 @@ export function createViewer(photo, pick) {
   rim.position.set(6, 2, -3);
   scene.add(key, rim);
 
-  const materials = fleece();
+  const materials = fleece(hood);
   function add(zone, mesh) {
     mesh.userData.zone = zone;
     model.add(mesh);
@@ -32,10 +34,13 @@ export function createViewer(photo, pick) {
     panels.push({ surface, fibers, full: surface.index });
     add(zone, mesh);
   };
-  cutFleece(sew);
-  const chest = model.children.filter(m => [0, 3].includes(m.userData.zone));
-  const trim = fitPocket(chest, sew);
-  zippers(trim, add);
+  if (hood) cutHood(sew, add);
+  else {
+    cutFleece(sew);
+    const chest = model.children.filter(m => [0, 3].includes(m.userData.zone));
+    const trim = fitPocket(chest, sew);
+    zippers(trim, add);
+  }
 
   const ray = new T.Raycaster();
   function hit(x, y) {
@@ -132,12 +137,15 @@ export function createViewer(photo, pick) {
     }
     // Keep the near wrist in frame when tilting a three-quarter view.
     const { x, y } = model.rotation;
-    const wrist = 565 * Math.cos(x) + Math.abs(Math.sin(x)) *
-      (503 * Math.abs(Math.sin(y)) + 58 * Math.abs(Math.cos(y)));
-    camera.zoom = 655 / Math.max(655, wrist + 87);
+    const extent = hood
+      ? 604 * Math.cos(x) + 390 * Math.abs(Math.sin(x))
+      : 565 * Math.cos(x) + Math.abs(Math.sin(x)) *
+        (503 * Math.abs(Math.sin(y)) + 58 * Math.abs(Math.cos(y))) + 87;
+    camera.zoom = 655 / Math.max(655, extent);
     density.value = canvas.width * camera.zoom / 1310;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
+    if (hood) stage.classList.add("ready");
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
 
@@ -175,11 +183,11 @@ export function createViewer(photo, pick) {
   };
   canvas.onpointerup = (e) => {
     if (!e.isPrimary || !drag || drag.moved) return;
-    const rect = (live ? canvas : photo).getBoundingClientRect();
+    const rect = (live || hood ? canvas : photo).getBoundingClientRect();
     const u = (e.clientX - rect.left) / rect.width;
     const v = (e.clientY - rect.top) / rect.height;
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
-    const zone = live ? hit(2 * u - 1, 1 - 2 * v) : zoneAt(u, v);
+    const zone = live || hood ? hit(2 * u - 1, 1 - 2 * v) : zoneAt(u, v);
     if (zone >= 0) pick(zone, e.clientX, e.clientY);
   };
   canvas.onkeydown = (e) => {
@@ -197,7 +205,7 @@ export function createViewer(photo, pick) {
   canvas.tabIndex = 0;
   canvas.className = "orbit";
   canvas.ariaLabel =
-    "Polaire 3D · Faites glisser ou utilisez les flèches pour tourner";
+    product.name + " 3D · Faites glisser ou utilisez les flèches pour tourner";
   photo.tabIndex = -1;
   photo.setAttribute("aria-hidden", "true");
   photo.after(canvas);
@@ -214,7 +222,7 @@ export function createViewer(photo, pick) {
     flip: () => face(!live),
     update(colors) {
       if (painted && colors.every((color, i) => color === painted[i])) return;
-      if (painted) paint(photo, colors);
+      if (painted && !hood) paint(photo, colors);
       painted = [...colors];
       colors.forEach((c, i) => tint(materials[i], c));
       invalidate();

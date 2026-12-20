@@ -1,4 +1,4 @@
-import { description, parts, shades } from "./static/product.mjs";
+import { description, products, productOf, shades } from "./static/product.mjs";
 
 const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
 const parisTime = new Intl.DateTimeFormat("fr-FR", {
@@ -58,14 +58,17 @@ function csvCell(value) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 export function ordersCsv(orders) {
+  const models = products.filter((p) => orders.some((o) => o.items.some((x) => productOf(x) === p)));
+  const parts = models.flatMap((p) => p.parts);
   const rows = [
-    ["Commande", "Date (Paris)", "État", "Client", "E-mail", "Pièce", "Taille", ...parts],
+    ["Commande", "Date (Paris)", "État", "Client", "E-mail", "Modèle", "Pièce", "Taille / version", ...parts],
   ];
   for (const order of orders) {
     order.items.forEach((item, index) => {
+      const model = productOf(item);
       rows.push([
         order.id, date(order.date), order.status, order.shipping?.name, order.email,
-        index + 1, item.size, ...item.colors.map((id) => shades[id]),
+        model.name, index + 1, item.size, ...parts.map((part) => shades[item.colors[model.parts.indexOf(part)]]),
       ]);
     });
   }

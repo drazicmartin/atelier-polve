@@ -48,3 +48,13 @@ test("CSV français, une ligne par pièce, valeurs littérales et adresse omise"
   assert.ok(second.endsWith('"2";"M";"Forêt";"Marine";"Bordeaux";"Écru";"Sable"'));
   assert.doesNotMatch(csv, /Adresse privée/);
 });
+
+test("Les couleurs de la capuche ont leurs propres colonnes dans un export mixte", () => {
+  const hood = { product: "capuche", size: "Ville", colors: [17, 9, 18] };
+  const mixed = parseOrder({ ...order, shipping: null, items: JSON.stringify([order.items[0], hood]) });
+  assert.deepEqual(filterOrders({ orders: [mixed] }, { size: "Ville", query: "capuche" }), [mixed]);
+  const [head, fleece, last] = ordersCsv([mixed]).split("\r\n");
+  assert.ok(head.endsWith('"Poche";"Capuche extérieure";"Cache-nez";"Tour de cou"'));
+  assert.ok(fleece.endsWith('"Sauge";"";"";""'));
+  assert.ok(last.endsWith('"La Capuche";"2";"Ville";"";"";"";"";"";"Eucalyptus";"Blanc cassé";"Vert forêt"'));
+});

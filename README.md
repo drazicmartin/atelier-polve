@@ -1,10 +1,18 @@
 # Atelier Polvé
 
-Boutique de démonstration monoproduit sous Node 24, Express, SQLite et Stripe Checkout. Voir [le comparatif](PAIEMENTS.md).
+Boutique de démonstration sous Node 24, Express, SQLite et Stripe Checkout. Voir [le comparatif](PAIEMENTS.md).
 
 ## Essai
 
 Avec Node 24, lancer `npm ci`, `npm test`, puis `npm start`. Ouvrir http://localhost:3000. Sans clés Stripe, les commandes sont simulées. Utiliser uniquement des données fictives. Pour Docker local, lancer `docker compose build` puis `docker compose run --rm -p 127.0.0.1:3000:3000 boutique`.
+
+## Collection
+
+L’accueil permet de choisir entre la polaire (`/polaire`, 149 €) et la capuche (`/capuche`, 79 €). Les deux modèles partagent les douze tissus. La capuche se décline en version Ville sans casque ou XL avec casque. La capuche extérieure, le cache-nez et le tour de cou ont chacun leur coloris.
+
+Le catalogue partagé dans `static/product.mjs` définit les prix, les zones et les tailles ou versions. Les articles antérieurs au champ `product` restent des polaires. Le serveur calcule le prix de chaque article et le total des paniers mixtes.
+
+La géométrie de la capuche se trouve dans `static/hood.js`. L’accueil, le panier, les fiches atelier et les navigateurs sans WebGL utilisent une vue de face précalculée dans `static/capuche.png`. Les canaux rouge, vert et bleu codent respectivement la luminosité des trois zones sur une base de gris à 157. Les accessoires conservent leurs couleurs.
 
 ## Administration
 

@@ -164,7 +164,51 @@ export const ready = image.decode().then(() => {
   balanceChest();
   prepareSeams();
 });
-export function zoneAt(x, y) {
+// The front render of the 3D hood stores the brightness of each fabric
+// in its own RGB channel. The cord and metal fittings keep their RGB values.
+const hoodSize = 1310;
+let hoodFront, hoodLoad;
+export function loadFront(product) {
+  if (product !== "capuche") return ready;
+  if (!hoodLoad) {
+    const source = new Image();
+    source.src = "/capuche.png";
+    hoodLoad = source.decode().then(() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = hoodSize;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(source, 0, 0);
+      hoodFront = ctx.getImageData(0, 0, hoodSize, hoodSize).data;
+    });
+  }
+  return hoodLoad;
+}
+function hoodZone(i) {
+  if (!hoodFront?.[i + 3]) return -1;
+  const r = hoodFront[i], g = hoodFront[i + 1], b = hoodFront[i + 2];
+  if (!g && !b) return 0;
+  if (!r && !b) return 1;
+  if (!r && !g) return 2;
+  return 3;
+}
+function paintHood(canvas, colors) {
+  if (!hoodFront) return;
+  const pixels = new Uint8ClampedArray(hoodFront);
+  const tints = colors.map((id) => dyes[id][0].map((c) => c / 157));
+  for (let i = 0; i < pixels.length; i += 4) {
+    const zone = hoodZone(i);
+    if (zone < 0 || zone === 3) continue;
+    const value = pixels[i + zone];
+    for (let k = 0; k < 3; k++) pixels[i + k] = tints[zone][k] * value;
+  }
+  if (canvas.width !== hoodSize) canvas.width = canvas.height = hoodSize;
+  canvas.getContext("2d").putImageData(new ImageData(pixels, hoodSize), 0, 0);
+}
+export function zoneAt(x, y, product) {
+  if (product === "capuche") {
+    const zone = hoodZone(4 * (Math.floor(y * hoodSize) * hoodSize + Math.floor(x * hoodSize)));
+    return zone === 3 ? 0 : zone;
+  }
   const i = Math.floor(y * N) * N + Math.floor(x * N);
   if (map[i] || !base?.data[4 * i + 3]) return map[i] - 1;
   // Hardware belongs to the panel it is stitched to.
@@ -193,7 +237,8 @@ export function swatch(color) {
   return canvas.toDataURL();
 }
 
-export function paint(canvas, colors) {
+export function paint(canvas, colors, product) {
+  if (product === "capuche") return paintHood(canvas, colors);
   if (!base) return;
   const out = new ImageData(new Uint8ClampedArray(base.data), N, N);
   for (let i = 0; i < map.length; i++) {

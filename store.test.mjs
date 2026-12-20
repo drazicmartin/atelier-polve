@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { available, shades, palette, valid } from "./static/product.mjs";
+import { available, shades, palette, valid, total, description } from "./static/product.mjs";
+
+const hood = { product: "capuche", size: "Ville", colors: [9, 10, 8] };
 
 test("Les douze coloris du sélecteur fournisseur sont disponibles sur chaque zone", () => {
   assert.deepEqual(available.map((id) => shades[id]), [
@@ -13,7 +15,18 @@ test("Les douze coloris du sélecteur fournisseur sont disponibles sur chaque zo
   for (const id of available) {
     assert.match(palette[id], /^#[a-f0-9]{6}$/);
     assert.ok(valid({ size: "M", colors: Array(5).fill(id) }));
+    assert.ok(valid({ ...hood, colors: Array(3).fill(id) }));
   }
+});
+
+test("La capuche a trois zones indépendantes et deux versions", () => {
+  assert.equal(description(hood),
+    "La Capuche · Ville · Capuche extérieure Blanc cassé · Cache-nez Beige · Tour de cou Camel");
+  assert.equal(total([hood, { size: "M", colors: [9, 8, 8, 8, 8] }]), 228);
+  assert.ok(valid({ ...hood, size: "XL avec casque" }));
+  for (const change of [{ size: "S" }, { product: "inconnu" }, { product: null },
+    { colors: [9, 8] }, { colors: [9, 8, 8, 8, 8] }, { colors: [9, 1, 8] }])
+    assert.equal(valid({ ...hood, ...change }), false);
 });
 
 test("Parcours invité, compte, contrôle du panier et statistiques", async (t) => {
@@ -126,5 +139,17 @@ test("Parcours invité, compte, contrôle du panier et statistiques", async (t) 
     const updated = await (await call("stats", { password })).json();
     assert.equal(updated.orders[0].status, "Annulée");
     assert.deepEqual(updated.orders[1], stats.orders[1]);
+  });
+
+  await t.test("Panier mixte et modification d’une capuche sans changement de produit", async () => {
+    assert.equal((await call("capuche")).status, 200);
+    const previous = [...items, hood];
+    const { id } = await (await call("checkout", { email, items: previous })).json();
+    const path = "admin/orders/" + id;
+    const edit = { password, previous, status: "Démo", action: "edit", index: 1 };
+    assert.equal((await call(path, { ...edit, item: items[0] })).status, 400);
+    const item = { ...hood, size: "XL avec casque", colors: [17, 9, 18] };
+    const saved = await (await call(path, { ...edit, item })).json();
+    assert.deepEqual(JSON.parse(saved.items), [...items, item]);
   });
 });
